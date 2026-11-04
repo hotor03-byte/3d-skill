@@ -1,3 +1,5 @@
 node_modules/
 __pycache__/
 *.pyc
+.test_tmp/
+.pytest_tmp/

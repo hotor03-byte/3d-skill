@@ -16,6 +16,9 @@ Claude строит модели кодом (build123d) или по картин
 * Проверки (`check_fit.py`, `dfam-check`) — скрипты: их вывод — пара строк вместо «посмотреть глазами» по
   снимкам, а ошибки ловятся до печати, без лишних кругов «напечатал — переделай».
 * «Подводные камни» в навыке — найденные на практике ошибки cadgen: Claude не тратит попытки на их повтор.
+* Раскладка столов, референс сборки и нарезка — готовые скрипты (`plate_layout.py`, `render_ref.py`,
+  `slice_check.py`): раньше Claude писал их заново в каждом проекте.
+* Масса и время — из настоящей нарезки Bambu Studio, а не «≤ N г при 100 %» (кубик 20 мм: 3,5 г вместо 10,2 г).
 
 ## Установка (Windows, PowerShell)
 
@@ -52,6 +55,9 @@ cd "$HOME\.claude\skills\3d-print-bambu"; npm install
 ```
 
 `npm install` ставит `three` и `tsx` — нужны только для перевода моделей img2threejs в STL.
+Пакеты Python для раскладки и референсов ставит `uv` сам при первом запуске (`scripts/requirements.txt`).
+Для `slice_check.py` нужен установленный Bambu Studio; свои пресеты — переменные `BAMBU_PRINTER`,
+`BAMBU_PROCESS`, `BAMBU_FILAMENT`, `BAMBU_BED`, цена пластика — `FILAMENT_PRICE` (₽/кг).
 
 ### 5. Свой принтер
 Проверка стола берёт размеры из переменных пользователя. Задать один раз под свой принтер (числа — пример):
@@ -107,9 +113,24 @@ python -m venv .venv
 ## Что внутри
 ```
 3d-print-bambu/
-  SKILL.md                    порядок работы, правила конструкции, проверка, подводные камни
-  scripts/check_fit.py        стол, запретная зона, замкнутость сетки, масса (только стандартный Python)
-  scripts/threejs_to_stl.mjs  модель img2threejs → STL (Y-вверх → Z-вверх, на стол, по центру)
-  package.json                three, tsx для threejs_to_stl.mjs
-bambu-monitor/                приложение слежения за принтерами (Python, paho-mqtt)
+  SKILL.md                     порядок работы (чек-лист), маршрут, команды, отдача
+  reference/design-rules.md    стенки, нависания, зазоры PETG, текст, мультицвет, резка
+  reference/pitfalls.md        найденные ошибки cadgen, CLI Bambu Studio, раскладки, рендера
+  scripts/check_fit.py         стол, угол (точно по треугольникам), замкнутость, опора, масса (только стандартный Python)
+  scripts/slice_check.py       нарезка в Bambu Studio без окна: время, граммы, поддержки, «висящие» места
+  scripts/plate_layout.py      раскладка STL по столам: зазор, свободный угол после центровки, план PNG
+  scripts/render_ref.py        референс «В сборе / Разнесено» PNG (z-buffer, подписи)
+  scripts/threejs_to_stl.mjs   модель img2threejs → STL (Y-вверх → Z-вверх, на стол, по центру)
+  scripts/requirements.txt     numpy, scipy, shapely, trimesh, pillow, matplotlib (для uv run)
+  package.json                 three, tsx для threejs_to_stl.mjs
+bambu-monitor/                 приложение слежения за принтерами (Python, paho-mqtt)
+docs/CODEMAP.md                карта кода: функции, связи, константы, тесты
+docs/RESEARCH.md               исследование: аналоги, статьи, 40+ источников, что взято
+tests/                         pytest: 35 тестов (в т.ч. настоящая нарезка и Three.js → STL)
 ```
+
+## Тесты
+```powershell
+uv run --no-project --python 3.13 --with-requirements 3d-print-bambu/scripts/requirements.txt --with pytest python -m pytest --basetemp=.pytest_tmp
+```
+Тест нарезки пропускается без Bambu Studio, тест Three.js — без `npm install` в папке навыка.
