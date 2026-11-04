@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bambu Monitor</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1c1f24;--muted:#6b7280;--line:#e3e6ea;--accent:#00a650;
+--ok:#16a34a;--soon:#d97706;--due:#dc2626;--off:#9ca3af;--bar:#eef0f3}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1d2026;--ink:#e7e9ec;--muted:#9aa1ab;
+--line:#2c3038;--bar:#2a2e35}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+header{display:flex;gap:16px;align-items:center;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:650}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{border:0;background:none;color:var(--muted);padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer}
+nav button.on{background:var(--bar);color:var(--ink);font-weight:600}
+main{padding:16px;max-width:1300px;margin:0 auto}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h3{margin:0 0 4px;font-size:16px}
+.muted{color:var(--muted);font-size:13px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;color:#fff;background:var(--off)}
+.pill.RUNNING,.pill.PREPARE{background:var(--accent)}.pill.PAUSE{background:var(--soon)}
+.pill.FAILED{background:var(--due)}.pill.FINISH,.pill.IDLE{background:#4b5563}
+.prog{height:8px;background:var(--bar);border-radius:6px;overflow:hidden;margin:8px 0 4px}
+.prog i{display:block;height:100%;background:var(--accent)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin-top:8px;font-size:14px}
+.kv b{font-weight:600}
+.alert{margin-top:8px;padding:8px;border-radius:8px;background:color-mix(in srgb,var(--due) 12%,transparent);font-size:13px}
+.alert a{color:inherit}
+.tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:14px}
+.tile .v{font-size:26px;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:13px}
+.table-wrap{overflow-x:auto}
+.st-ok{color:var(--ok)}.st-soon{color:var(--soon)}.st-due{color:var(--due)}
+.mbar{height:6px;background:var(--bar);border-radius:4px;overflow:hidden;min-width:80px}
+.mbar i{display:block;height:100%}
+button.act,select,input{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+a.act{text-decoration:none;display:inline-block}
+button.act{cursor:pointer;background:var(--accent);color:#fff;border:0}
+button.act.ghost{background:var(--bar);color:var(--ink)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+form.cfg{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));align-items:end}
+form.cfg label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.chartbox{position:relative;height:260px}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+.swatch{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid var(--line)}
+.grid.two{grid-template-columns:2fr 1fr}@media (max-width:760px){.grid.two{grid-template-columns:1fr}#maint tr:first-child{display:none}#maint tr{display:block;padding:8px 0;border-bottom:1px solid var(--line)}#maint td{display:block;border:0;padding:3px 0}#maint td[data-l]::before{content:attr(data-l)": ";color:var(--muted);font-size:13px}}
+.trays{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:13px}
+.tray{padding:2px 7px;border:1px solid var(--line);border-radius:6px}.tray.on{border-color:var(--accent);font-weight:600}
+.wait{margin-top:8px;padding:6px 8px;border-radius:8px;background:color-mix(in srgb,var(--soon) 15%,transparent);font-size:13px}
+.cam img{width:100%;border-radius:8px;margin-top:8px;display:block}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:9px 16px;border-radius:8px;display:none;max-width:90vw}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bambu Monitor</h1>
+  <nav id="tabs">
+    <button data-tab="now" class="on">Сейчас</button>
+    <button data-tab="stats">Статистика</button>
+    <button data-tab="maint">Обслуживание</button>
+    <button data-tab="hms">Ошибки</button>
+    <button data-tab="cfg">Настройки</button>
+  </nav>
+  <button class="act ghost" id="notify-btn" title="Сообщать о конце печати, сбоях и ошибках HMS, пока вкладка открыта">Уведомления: выкл</button>
+  <span class="muted" id="clock"></span>
+</header>
+<main>
+  <section id="tab-now"><div class="grid" id="cards"></div></section>
+
+  <section id="tab-stats" hidden>
+    <div class="toolbar">
+      <select id="st-printer"></select>
+      <select id="st-days"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option><option value="365">год</option></select>
+      <button class="act ghost" id="cloud-btn">Загрузить историю из облака</button>
+      <a class="act ghost" id="csv-btn" href="/api/jobs.csv" download>Скачать задания (Excel, CSV)</a>
+    </div>
+    <div class="tiles" id="tiles"></div>
+    <div class="grid two">
+      <div class="card"><h3>Часы печати по дням</h3><div class="chartbox"><canvas id="ch-daily"></canvas></div></div>
+      <div class="card"><h3>Расход по материалам, кг</h3><div class="chartbox"><canvas id="ch-fil"></canvas></div></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Температуры текущей печати</h3>
+      <div class="toolbar"><select id="tmp-printer"></select><select id="tmp-hours"><option value="3">3 ч</option><option value="12" selected>12 ч</option><option value="48">48 ч</option></select></div>
+      <div class="chartbox"><canvas id="ch-temp"></canvas></div></div>
+    <div class="card" style="margin-top:14px"><h3>Задания</h3><div class="table-wrap"><table id="jobs"></table></div></div>
+  </section>
+
+  <section id="tab-maint" hidden>
+    <div class="toolbar"><select id="mt-printer"></select><button class="act ghost" id="all-done">Принтер только что обслужен — отметить всё</button><span class="muted">Интервалы — вики Bambu Lab (A1 Maintenance Guidelines). Расход в кг, если нет веса из облака, — оценка по часам.</span></div>
+    <div class="card"><div class="table-wrap"><table id="maint"></table></div></div>
+    <div class="card" style="margin-top:14px"><h3>Журнал работ</h3><div class="table-wrap"><table id="mlog"></table></div></div>
+  </section>
+
+  <section id="tab-hms" hidden>
+    <div class="toolbar"><select id="hm-printer"></select><select id="hm-days"><option value="30">30 дней</option><option value="90" selected>90 дней</option><option value="365">год</option></select></div>
+    <div class="card"><div class="table-wrap"><table id="hmstab"></table></div></div>
+  </section>
+
+  <section id="tab-cfg" hidden>
+    <div class="card"><h3>Принтеры</h3>
+      <p class="muted">IP и код доступа — на экране принтера: Настройки → WLAN (или LAN). Серийный номер — Настройки → Устройство. Принтер и компьютер должны быть в одной сети. Приложение только читает данные, ничем не управляет.</p>
+      <div class="table-wrap"><table id="plist"></table></div>
+      <div class="toolbar" style="margin-top:12px"><button class="act ghost" id="disc-btn">Найти принтеры в сети</button><span class="muted" id="disc-state"></span></div>
+      <div class="table-wrap"><table id="disc"></table></div>
+      <h3 style="margin-top:16px">Добавить или изменить</h3>
+      <form class="cfg" id="pform">
+        <label>Имя<input name="name" required maxlength="60" placeholder="A1 Москва №1"></label>
+        <label>Модель<select name="model"></select></label>
+        <label>Серийный номер<input name="serial" required maxlength="32" placeholder="03919…"></label>
+        <label>IP-адрес<input name="host" required maxlength="100" placeholder="192.168.1.50"></label>
+        <label>Код доступа (8 символов)<input name="access_code" type="password" autocomplete="off" placeholder="пусто — оставить прежний"></label>
+        <label>Наработка до учёта, ч<input name="hours_before" type="number" min="0" step="1" value="0"></label>
+        <button class="act" type="submit">Сохранить</button>
+      </form>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Расход и себестоимость</h3>
+      <form class="cfg" id="sform">
+        <label>Средний расход, г/ч (если вес задания неизвестен)<input name="grams_per_hour" type="number" min="1" max="500" step="1"></label>
+        <label>Филамент, ₽ за кг<input name="filament_rub_kg" type="number" min="0" step="10"></label>
+        <label>Электричество, ₽ за кВт·ч<input name="kwh_rub" type="number" min="0" step="0.1"></label>
+        <label>Мощность принтера при печати, Вт<input name="printer_watts" type="number" min="0" step="1"></label>
+        <label>Износ и амортизация, ₽ за час<input name="wear_rub_hour" type="number" min="0" step="0.5"></label>
+        <button class="act" type="submit">Сохранить</button>
+      </form>
+      <p class="muted">A1 в среднем берёт около 95 Вт на PLA/PETG. Износ: цена принтера и запчастей, делённая на ресурс в часах (например, 30 000 ₽ / 5 000 ч ≈ 6 ₽/ч).</p>
+      <p class="muted" id="cloud-state"></p>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Уведомления в Telegram</h3>
+      <p class="muted">Приходят, даже когда браузер закрыт: печать готова (с фото), сбой, отмена, пауза с причиной, новая ошибка HMS, нет связи дольше 10 минут, пора ТО.
+      1) В Telegram напишите @BotFather → /newbot → скопируйте токен. 2) Напишите своему боту любое сообщение. 3) Id чата узнайте у @userinfobot (для группы — добавьте бота в группу, id начинается с минуса).</p>
+      <form class="cfg" id="tform">
+        <label>Токен бота<input name="telegram_token" type="password" autocomplete="off" placeholder="пусто — оставить прежний"></label>
+        <label>Id чата<input name="telegram_chat_id" maxlength="64" placeholder="123456789"></label>
+        <button class="act" type="submit">Сохранить</button>
+        <button class="act ghost" type="button" id="tg-test">Проверить</button>
+        <button class="act ghost" type="button" id="tg-clear">Отключить</button>
+      </form>
+      <p class="muted" id="tg-state"></p>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const STATE_RU={RUNNING:"Печатает",PREPARE:"Подготовка",PAUSE:"Пауза",FINISH:"Готово",FAILED:"Ошибка/отмена",IDLE:"Простой",SLICING:"Нарезка",UNKNOWN:"—"};
+const JOB_RU={running:"идёт",finished:"готово",failed:"сбой/отмена"};
+const COLORS=["#00a650","#2563eb","#d97706","#db2777","#7c3aed","#0891b2"];
+let cfg={printers:[]},charts={},tab="now";
+const fmtTs=t=>t?new Date(t*1000).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+const rub=v=>v==null?"—":Math.round(v).toLocaleString("ru-RU");
+const fmtH=h=>h>=1?`${Math.floor(h)} ч ${Math.round((h%1)*60)} мин`:`${Math.round(h*60)} мин`;
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",3500)}
+async function api(path,body){
+  const r=await fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
+  const d=await r.json().catch(()=>({error:"Некорректный ответ сервера"}));
+  if(!r.ok)throw new Error(d.error||r.statusText);return d}
+function fillSelect(sel,withAll){const el=$(sel),v=el.value;
+  el.innerHTML=(withAll?'<option value="">Все принтеры</option>':"")+cfg.printers.map(p=>`<option value="${esc(p.serial)}">${esc(p.name)}</option>`).join("");
+  if([...el.options].some(o=>o.value===v))el.value=v}
+function chart(id,config){if(!window.Chart){$("#"+id).parentElement.innerHTML='<div class="empty">Графики не загрузились (нет интернета для Chart.js)</div>';return}
+  charts[id]?.destroy();charts[id]=new Chart($("#"+id),config)}
+
+/* ---- Сейчас ---- */
+async function loadNow(){
+  const list=await api("/api/printers");notifyChanges(list);
+  if(!list.length){$("#cards").innerHTML='<div class="card empty">Принтеров пока нет. Добавьте их во вкладке «Настройки».</div>';return}
+  $("#cards").innerHTML=list.map(p=>{const l=p.live||{},st=p.online?(l.gcode_state||"UNKNOWN"):"OFF";
+    const active=["RUNNING","PREPARE","PAUSE"].includes(st);
+    const end=active&&l.remaining_min?new Date(Date.now()+l.remaining_min*60000).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}):"";
+    return `<div class="card"><div class="row"><div><h3>${esc(p.name)}</h3><div class="muted">${esc(p.model)} · ${esc(p.host)}</div></div>
+      <span class="pill ${esc(st)}">${p.online?esc(STATE_RU[st]||st):"Нет связи"}</span></div>
+      ${p.online?"":`<div class="muted" style="margin-top:6px">${esc(p.error||"ожидаю данные…")}</div>`}
+      ${active&&l.stage_text?`<div class="muted" style="margin-top:6px">${esc(l.stage_text)}</div>`:""}
+      ${active?`<div class="prog"><i style="width:${+l.percent||0}%"></i></div>
+        <div class="row muted"><span>${esc(l.file)}</span><span>${+l.percent||0}%</span></div>
+        <div class="row muted"><span>слой ${+l.layer||0} / ${+l.total_layers||0}</span><span>${l.remaining_min?`осталось ${fmtH(l.remaining_min/60)} · до ${end}`:""}</span></div>`:""}
+      ${p.online?`<div class="kv"><span>Сопло</span><b>${l.nozzle} / ${l.nozzle_target} °C</b><span>Стол</span><b>${l.bed} / ${l.bed_target} °C</b>
+        <span>Обдув / хотэнд</span><b>${l.part_fan}% / ${l.hotend_fan}%</b>
+        <span>Пруток</span><b>${l.filament_color?`<span class="swatch" style="background:${/^#[0-9A-Fa-f]{6}$/.test(l.filament_color)?l.filament_color:"transparent"}"></span>`:""}${esc(l.filament||"—")}</b>
+        <span>Сопло, мм</span><b>${esc(l.nozzle_diameter||"—")}</b><span>Wi-Fi</span><b>${l.wifi!=null?esc(l.wifi)+" дБм":"—"}</b></div>`:""}
+      ${p.online&&l.trays&&l.trays.length?`<div class="trays">${l.trays.map(t=>`<span class="tray${t.active?" on":""}" title="Слот ${esc(t.slot)}${t.remain>=0?`, осталось ${+t.remain}%`:""}"><span class="swatch" style="background:${/^#[0-9A-Fa-f]{6}$/.test(t.color)?t.color:"transparent"}"></span>${esc(t.type||"пусто")}${t.remain>=0?` <span class="muted">${+t.remain}%</span>`:""}</span>`).join("")}</div>`:""}
+      ${p.online&&p.finished_at&&["FINISH","FAILED"].includes(st)?`<div class="wait">Ждёт снятия детали ${fmtH((Date.now()/1000-p.finished_at)/3600)}</div>`:""}
+      ${camOpen.has(p.serial)?`<div class="cam">${camUrl[p.serial]?`<img src="${camUrl[p.serial]}" alt="Камера ${esc(p.name)}">`:'<div class="muted">Получаю кадр…</div>'}</div>`:""}
+      ${p.online?`<div class="toolbar" style="margin:8px 0 0"><button class="act ghost" data-cam="${esc(p.serial)}">${camOpen.has(p.serial)?"Скрыть фото":"Фото с камеры"}</button></div>`:""}
+      ${p.hms.map(h=>`<div class="alert"><b>HMS ${esc(h.code)}</b> — ${esc(h.text)} · <a href="${esc(h.url)}" target="_blank" rel="noopener">вики</a></div>`).join("")}
+      ${p.maint_due||p.maint_soon?`<div class="muted" style="margin-top:8px">ТО: <span class="st-due">${p.maint_due} просрочено</span> · <span class="st-soon">${p.maint_soon} скоро</span></div>`:'<div class="muted st-ok" style="margin-top:8px">ТО в порядке</div>'}
+    </div>`}).join("")}
+
+/* ---- камера ---- */
+const camOpen=new Set(),camUrl={};
+async function loadCam(sr){
+  try{const r=await fetch(`/api/camera?printer=${encodeURIComponent(sr)}`);
+    if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||"Камера не ответила")}
+    const url=URL.createObjectURL(await r.blob());if(camUrl[sr])URL.revokeObjectURL(camUrl[sr]);camUrl[sr]=url}
+  catch(x){camOpen.delete(sr);toast(x.message)}
+  if(tab==="now")run()}
+$("#cards").addEventListener("click",e=>{const sr=e.target.dataset?.cam;if(!sr)return;
+  if(camOpen.has(sr)){camOpen.delete(sr);run();return}camOpen.add(sr);run();loadCam(sr)});
+setInterval(()=>{if(tab==="now"&&!document.hidden)camOpen.forEach(loadCam)},15000);
+
+/* ---- Статистика ---- */
+async function loadStats(){
+  const s=await api(`/api/stats?printer=${encodeURIComponent($("#st-printer").value)}&days=${$("#st-days").value}`);
+  const t=s.total,p=s.period;
+  const tile=(label,v,sub)=>`<div class="card tile"><div class="muted">${label}</div><div class="v">${v}</div><div class="muted">${sub||""}</div></div>`;
+  $("#tiles").innerHTML=tile("Часов печати всего",t.hours,`за период: ${p.hours}`)+tile("Заданий",t.jobs,`за период: ${p.jobs}`)
+    +tile("Успешных",p.success_rate==null?"—":p.success_rate+"%",`сбоев за период: ${p.failed}`)+tile("Филамент, кг",t.kg,`за период: ${p.kg}`)
+    +tile("Среднее задание",fmtH(p.avg_job_hours),`самое длинное: ${fmtH(p.longest_job_hours)}`)
+    +tile("Загрузка принтеров",p.utilization+"%","доля времени в печати за период")
+    +tile("Себестоимость, ₽",rub(p.cost_rub),p.cost_per_hour!=null?`${rub(p.cost_per_hour)} ₽ за час печати`:"")
+    +tile("Потери на сбоях, ₽",rub(p.failed_cost_rub),"филамент, свет и износ на сбойных заданиях")
+    +tile("Ждёт снятия детали",p.median_gap_min==null?"—":fmtH(p.median_gap_min/60),"медиана паузы между заданиями (до 12 ч)");
+  $("#csv-btn").href=`/api/jobs.csv?printer=${encodeURIComponent($("#st-printer").value)}&days=${$("#st-days").value}`;
+  const days=[],serials=new Set();const start=Date.now()-s.days*86400000;
+  for(let d=new Date(start);d<=new Date();d.setDate(d.getDate()+1))days.push(d.toLocaleDateString("sv-SE"));
+  Object.values(s.daily).forEach(v=>Object.keys(v).forEach(k=>serials.add(k)));
+  chart("ch-daily",{type:"bar",data:{labels:days.map(d=>d.slice(5)),datasets:[...serials].map((sr,i)=>({label:s.names[sr]||sr,
+    data:days.map(d=>s.daily[d]?.[sr]||0),backgroundColor:COLORS[i%COLORS.length]}))},
+    options:{maintainAspectRatio:false,scales:{x:{stacked:true},y:{stacked:true,title:{display:true,text:"ч"}}},plugins:{legend:{position:"bottom"}}}});
+  const fl=Object.entries(s.filament);
+  chart("ch-fil",{type:"doughnut",data:{labels:fl.map(f=>f[0]),datasets:[{data:fl.map(f=>f[1]),backgroundColor:COLORS}]},options:{maintainAspectRatio:false,plugins:{legend:{position:"bottom"}}}});
+  $("#jobs").innerHTML="<tr><th>Начало</th><th>Принтер</th><th>Файл</th><th>Длительность</th><th>Материал</th><th>Вес, г</th><th>₽</th><th>Итог</th></tr>"+
+    (s.jobs.length?s.jobs.map(j=>{const end=j.ended||(j.status==="running"?Date.now()/1000:j.last_seen);
+      return `<tr><td>${fmtTs(j.started)}</td><td>${esc(j.printer)}</td><td>${esc(j.name)}</td><td>${fmtH((end-j.started)/3600)}</td>
+      <td>${esc(j.filament||"—")}</td><td>${j.weight_g?Math.round(j.weight_g)+(j.weight_src==="cloud"?"":" ≈"):"—"}</td><td>${rub(j.cost_rub)}</td>
+      <td class="${j.status==="failed"?"st-due":j.status==="finished"?"st-ok":""}">${JOB_RU[j.status]||esc(j.status)}</td></tr>`}).join("")
+      :'<tr><td colspan="8" class="empty">Заданий пока нет — они появятся после первой печати при работающем приложении</td></tr>');
+  loadTemps()}
+async function loadTemps(){const sr=$("#tmp-printer").value;if(!sr)return;
+  const rows=await api(`/api/samples?printer=${encodeURIComponent(sr)}&hours=${$("#tmp-hours").value}`);
+  const lab=rows.map(r=>new Date(r.ts*1000).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}));
+  const ds=(label,key,color,dash)=>({label,data:rows.map(r=>r[key]),borderColor:color,borderDash:dash,pointRadius:0,borderWidth:2});
+  chart("ch-temp",{type:"line",data:{labels:lab,datasets:[ds("Сопло","nozzle","#dc2626"),ds("Сопло, цель","nozzle_target","#dc2626",[5,4]),
+    ds("Стол","bed","#2563eb"),ds("Стол, цель","bed_target","#2563eb",[5,4])]},
+    options:{maintainAspectRatio:false,interaction:{mode:"index",intersect:false},scales:{y:{title:{display:true,text:"°C"}}},plugins:{legend:{position:"bottom"}}}})}
+
+/* ---- Обслуживание ---- */
+async function loadMaint(){const sr=$("#mt-printer").value;if(!sr){$("#maint").innerHTML='<tr><td class="empty">Добавьте принтер в настройках</td></tr>';return}
+  const m=await api(`/api/maintenance?printer=${encodeURIComponent(sr)}`);
+  const every=t=>[t.every_days&&`${t.every_days} дн.`,t.every_hours&&`${t.every_hours} ч`,t.every_kg&&`${t.every_kg} кг`].filter(Boolean).join(" / ");
+  const col={ok:"var(--ok)",soon:"var(--soon)",due:"var(--due)"};
+  $("#maint").innerHTML="<tr><th>Работа</th><th>Каждые</th><th>Состояние</th><th>Наработка с отметки</th><th>Последний раз</th><th></th></tr>"+
+    m.tasks.map(t=>`<tr><td><b>${esc(t.title)}</b><div class="muted">${esc(t.how)} <a href="${esc(t.source)}" target="_blank" rel="noopener">вики</a></div></td>
+      <td data-l="Каждые">${every(t)}</td><td><div class="mbar"><i style="width:${Math.min(100,t.ratio*100)}%;background:${col[t.state]}"></i></div>
+      <span class="st-${t.state}">${esc(t.left)}</span></td><td data-l="Наработка">${t.used_hours.toFixed(1)} ч · ${t.used_kg.toFixed(2)} кг</td>
+      <td data-l="Последний раз">${fmtTs(t.last_done)}</td><td><button class="act" data-done="${esc(t.id)}">Сделано</button></td></tr>`).join("");
+  $("#mlog").innerHTML="<tr><th>Когда</th><th>Работа</th><th>Заметка</th></tr>"+(m.log.length?m.log.map(r=>{
+    const t=m.tasks.find(x=>x.id===r.task_id);return `<tr><td>${fmtTs(r.ts)}</td><td>${esc(t?t.title:r.task_id)}</td><td>${esc(r.note)}</td></tr>`}).join("")
+    :'<tr><td colspan="3" class="empty">Отметок ещё нет. Сделали работу — нажмите «Сделано», счётчик обнулится.</td></tr>')}
+$("#maint").addEventListener("click",async e=>{const id=e.target.dataset?.done;if(!id)return;
+  const note=prompt("Заметка (необязательно): что сделано, чем смазано, что заменено","");if(note===null)return;
+  try{await api("/api/maintenance/done",{printer:$("#mt-printer").value,task_id:id,note});toast("Отмечено");loadMaint()}catch(x){toast(x.message)}});
+
+/* ---- Ошибки ---- */
+async function loadHms(){const rows=await api(`/api/hms?printer=${encodeURIComponent($("#hm-printer").value)}&days=${$("#hm-days").value}`);
+  $("#hmstab").innerHTML="<tr><th>Появилась</th><th>Принтер</th><th>Код</th><th>Что это</th><th>Ушла</th></tr>"+(rows.length?rows.map(r=>
+    `<tr><td>${fmtTs(r.first_seen)}</td><td>${esc(r.printer)}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.code)}</a>${r.kind==="print_error"?' <span class="muted">(ошибка печати)</span>':""}</td>
+    <td>${esc(r.text)}</td><td>${r.cleared?fmtTs(r.cleared):'<span class="st-due">активна</span>'}</td></tr>`).join(""):'<tr><td colspan="5" class="empty">Ошибок за период нет</td></tr>')}
+
+/* ---- Настройки ---- */
+async function loadCfg(){cfg=await api("/api/config");
+  ["#st-printer"].forEach(s=>fillSelect(s,true));["#hm-printer"].forEach(s=>fillSelect(s,true));["#mt-printer","#tmp-printer"].forEach(s=>fillSelect(s,false));
+  $("#pform [name=model]").innerHTML=cfg.models.map(m=>`<option>${esc(m)}</option>`).join("");
+  ["grams_per_hour","filament_rub_kg","kwh_rub","printer_watts","wear_rub_hour"].forEach(k=>$(`#sform [name=${k}]`).value=cfg[k]);
+  $("#tform [name=telegram_chat_id]").value=cfg.telegram_chat_id||"";
+  $("#tg-state").textContent=cfg.has_telegram_token&&cfg.telegram_chat_id?"Telegram подключён.":"Telegram не подключён.";
+  $("#cloud-state").textContent=cfg.has_cloud_token?"Облако Bambu: токен есть, историю можно загрузить во вкладке «Статистика».":"Облако Bambu не подключено (необязательно). Чтобы загрузить прошлые печати: в папке приложения запустите cloud_login.py.";
+  $("#plist").innerHTML="<tr><th>Имя</th><th>Модель</th><th>Серийный</th><th>IP</th><th>Код</th><th></th></tr>"+(cfg.printers.length?cfg.printers.map(p=>
+    `<tr><td>${esc(p.name)}</td><td>${esc(p.model)}</td><td>${esc(p.serial)}</td><td>${esc(p.host)}</td><td>${p.has_access_code?"задан":'<span class="st-due">нет</span>'}</td>
+    <td><button class="act ghost" data-edit="${esc(p.serial)}">Изменить</button> <button class="act ghost" data-del="${esc(p.serial)}">Удалить</button></td></tr>`).join("")
+    :'<tr><td colspan="6" class="empty">Пока пусто</td></tr>')}
+$("#plist").addEventListener("click",async e=>{const ed=e.target.dataset?.edit,del=e.target.dataset?.del;
+  if(ed){const p=cfg.printers.find(x=>x.serial===ed),f=$("#pform");["name","model","serial","host","hours_before"].forEach(k=>f[k].value=p[k]);f.access_code.value=""}
+  if(del&&confirm("Удалить принтер из списка? История заданий останется в базе.")){try{await api("/api/config/printer/delete",{serial:del});toast("Удалено");loadCfg()}catch(x){toast(x.message)}}});
+$("#pform").addEventListener("submit",async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));
+  try{await api("/api/config/printer",data);toast("Сохранено, подключаюсь…");e.target.reset();loadCfg()}catch(x){toast(x.message)}});
+$("#sform").addEventListener("submit",async e=>{e.preventDefault();
+  try{await api("/api/config/settings",Object.fromEntries(new FormData(e.target)));toast("Сохранено");loadCfg()}catch(x){toast(x.message)}});
+$("#tform").addEventListener("submit",async e=>{e.preventDefault();
+  try{await api("/api/config/settings",Object.fromEntries(new FormData(e.target)));e.target.telegram_token.value="";toast("Сохранено");loadCfg()}catch(x){toast(x.message)}});
+$("#tg-test").addEventListener("click",async()=>{toast("Отправляю проверочное сообщение…");
+  try{await api("/api/telegram/test",{});toast("Отправлено — проверьте Telegram")}catch(x){toast(x.message)}});
+$("#tg-clear").addEventListener("click",async()=>{if(!confirm("Отключить уведомления в Telegram? Токен будет удалён из настроек."))return;
+  try{await api("/api/config/settings",{telegram_clear:true,telegram_chat_id:""});toast("Отключено");loadCfg()}catch(x){toast(x.message)}});
+$("#cloud-btn").addEventListener("click",async()=>{toast("Загружаю историю из облака…");
+  try{const r=await api("/api/cloud/import",{});toast(`Облако: добавлено ${r.added}, уточнено ${r.updated}`);loadStats()}catch(x){toast(x.message)}});
+
+
+/* ---- уведомления ---- */
+let notifyOn=false;try{notifyOn=localStorage.getItem("notify")==="1"&&window.Notification&&Notification.permission==="granted"}catch(e){}
+const prevSeen={};
+function paintNotify(){$("#notify-btn").textContent="Уведомления: "+(notifyOn?"вкл":"выкл")}
+$("#notify-btn").addEventListener("click",async()=>{
+  if(!window.Notification){toast("Браузер не поддерживает уведомления");return}
+  if(!notifyOn&&Notification.permission!=="granted"&&await Notification.requestPermission()!=="granted"){toast("Уведомления запрещены в браузере");return}
+  notifyOn=!notifyOn;try{localStorage.setItem("notify",notifyOn?"1":"0")}catch(e){}paintNotify()});
+function notifyChanges(list){
+  for(const p of list){const st=p.online?p.live.gcode_state:"OFF",codes=p.hms.map(h=>h.code),prev=prevSeen[p.serial];
+    prevSeen[p.serial]={st,codes};if(!prev||!notifyOn)continue;
+    const say=(title,body)=>{try{new Notification(title,{body,tag:p.serial+title})}catch(e){}};
+    if(prev.st!==st&&st==="FINISH")say(`${p.name}: печать готова`,p.live.file||"");
+    if(prev.st!==st&&st==="FAILED")say(`${p.name}: сбой печати`,p.live.file||"");
+    if(prev.st!=="OFF"&&st==="OFF")say(`${p.name}: нет связи`,"Принтер перестал отвечать");
+    for(const h of p.hms)if(!prev.codes.includes(h.code))say(`${p.name}: HMS ${h.code}`,h.text)}}
+paintNotify();
+$("#all-done").addEventListener("click",async()=>{const sr=$("#mt-printer").value;if(!sr)return;
+  if(!confirm("Отметить все 12 работ выполненными сегодня? Так начинают учёт после полного обслуживания."))return;
+  try{await api("/api/maintenance/done_all",{printer:sr});toast("Все работы отмечены");loadMaint()}catch(x){toast(x.message)}});
+/* ---- поиск в сети ---- */
+let found=[];
+$("#disc-btn").addEventListener("click",async()=>{$("#disc-state").textContent="Слушаю сеть 8 секунд…";$("#disc-btn").disabled=true;
+  try{found=await api("/api/discover?seconds=8");
+    $("#disc-state").textContent=found.length?`Найдено: ${found.length}`:"Не найдено. Принтер включён и в той же сети? Брандмауэр Windows может блокировать — разрешите Python в частных сетях.";
+    $("#disc").innerHTML=found.length?"<tr><th>Имя на принтере</th><th>Модель</th><th>Серийный</th><th>IP</th><th></th></tr>"+found.map((f,i)=>
+      `<tr><td>${esc(f.name||"—")}</td><td>${esc(f.model||f.model_code)}</td><td>${esc(f.serial)}</td><td>${esc(f.host)}</td>
+      <td>${f.known?'<span class="muted">уже добавлен</span>':`<button class="act ghost" data-take="${i}">Взять в форму</button>`}</td></tr>`).join(""):""}
+  catch(x){toast(x.message)}finally{$("#disc-btn").disabled=false}});
+$("#disc").addEventListener("click",e=>{const i=e.target.dataset?.take;if(i==null)return;const f=found[+i],form=$("#pform");
+  form.name.value=f.name||"";form.serial.value=f.serial;form.host.value=f.host;if(f.model)form.model.value=f.model;
+  form.access_code.focus();toast("Осталось ввести код доступа с экрана принтера")});
+/* ---- вкладки и обновление ---- */
+const loaders={now:loadNow,stats:loadStats,maint:loadMaint,hms:loadHms,cfg:loadCfg};
+function show(name){tab=name;document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===name));
+  document.querySelectorAll("main>section").forEach(s=>s.hidden=s.id!=="tab-"+name);run()}
+let busy=false;
+async function run(){if(busy)return;busy=true;try{await loaders[tab]()}catch(x){toast(x.message)}finally{busy=false}}
+$("#tabs").addEventListener("click",e=>{if(e.target.dataset.tab)show(e.target.dataset.tab)});
+["#st-printer","#st-days"].forEach(s=>$(s).addEventListener("change",loadStats));
+["#tmp-printer","#tmp-hours"].forEach(s=>$(s).addEventListener("change",loadTemps));
+$("#mt-printer").addEventListener("change",loadMaint);["#hm-printer","#hm-days"].forEach(s=>$(s).addEventListener("change",loadHms));
+setInterval(()=>{$("#clock").textContent=new Date().toLocaleTimeString("ru-RU");
+  if(tab==="now"&&!document.hidden)run();else if(notifyOn)api("/api/printers").then(notifyChanges).catch(()=>{})},5000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&tab==="now")run()});
+loadCfg().then(()=>show("now"));
+</script>
+</body>
+</html>

@@ -81,6 +81,29 @@ cd "$HOME\.claude\skills\3d-print-bambu"; npm install
 2. Claude (вкладка Code): «сделай кубик 20 мм с отверстием 5 мм под печать». Claude должен начать с навыка
    `3d-print-bambu`, построить через `cad`, проверить и отдать STL.
 
+## Bambu Monitor — слежение за принтерами
+Отдельное приложение (папка `bambu-monitor/`), к Claude не привязано и лимитов не тратит. Работает в браузере
+на `http://127.0.0.1:8765`, только на этом компьютере: живой статус принтеров Bambu Lab (A1, A1 mini, P1S, P1P,
+X1C), статистика и себестоимость печати, ошибки HMS с текстом на русском, счётчики техобслуживания, кадр с
+камеры, уведомления в Telegram. Команд принтеру не отправляет — только читает статус по локальной сети (MQTT).
+
+Установка:
+```powershell
+Copy-Item -Recurse "$env:TEMP\3d-skill\bambu-monitor" "$HOME\Documents\3D\Bambu Monitor"
+cd "$HOME\Documents\3D\Bambu Monitor"
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Дальше — `Запуск.bat` (или `Демо.bat`, чтобы посмотреть без принтера). Принтер добавляется во вкладке
+«Настройки»: IP, серийный номер и код доступа с экрана принтера (или кнопка «Найти принтеры в сети»).
+Чтобы собирал данные постоянно — `Автозапуск — включить.bat`. Подробно — `bambu-monitor/README.md`,
+устройство кода — `bambu-monitor/docs/CODEMAP.md`.
+
+Настройки, коды доступа и токены хранятся только в `bambu-monitor/data/` на своём компьютере — эта папка в git
+не попадает. Проверка: `.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`, затем
+`.venv\Scripts\python.exe -m pytest -q` (107 тестов).
+
 ## Что внутри
 ```
 3d-print-bambu/
@@ -88,4 +111,5 @@ cd "$HOME\.claude\skills\3d-print-bambu"; npm install
   scripts/check_fit.py        стол, запретная зона, замкнутость сетки, масса (только стандартный Python)
   scripts/threejs_to_stl.mjs  модель img2threejs → STL (Y-вверх → Z-вверх, на стол, по центру)
   package.json                three, tsx для threejs_to_stl.mjs
+bambu-monitor/                приложение слежения за принтерами (Python, paho-mqtt)
 ```
