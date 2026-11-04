@@ -9,8 +9,12 @@ STL берутся в координатах сборки (общее начал
 Точно — файлом --spec:
     {"title": "ПОЧТА", "out": "tmp/ref.png", "elev": 24, "azim": -58,
      "parts": [{"stl": "STL/корпус.stl", "label": "корпус", "color": "#f08a5d", "explode": [0, 0, 0]},
-               {"stl": "STL/крышка.stl", "label": "крышка", "explode": [0, 0, 60]}]}
+               {"stl": "STL/крышка.stl", "label": "крышка", "rotate": [180, 0, 0], "move": [0, 0, 32],
+                "explode": [0, 0, 60]}]}
 Пути в --spec — относительно самого файла spec. explode — сдвиг в мм.
+STL обычно лежат так, как печатать (крышка бортиком вверх), а не как в сборке. rotate — повороты в градусах
+вокруг X, Y, Z (по очереди) относительно центра габарита детали, затем move — сдвиг в мм: так деталь ставится
+на место в сборке. Проверить «В сборе»: детали не проваливаются друг в друга, габарит сборки верный.
 
 Рендер — свой z-buffer (каждый пиксель берёт ближайшую грань): matplotlib-3D сортирует треугольники
 целиком, и детали просвечивают друг через друга.
@@ -150,9 +154,24 @@ def auto_explode(meshes: list[trimesh.Trimesh], factor: float) -> list[np.ndarra
     return out
 
 
+def pose(mesh: trimesh.Trimesh, rotate=None, move=None) -> trimesh.Trimesh:
+    """Повернуть вокруг центра габарита (градусы X, Y, Z по очереди) и сдвинуть — положение в сборке."""
+    m = mesh.copy()
+    if rotate:
+        c = m.bounds.mean(axis=0)
+        for axis, deg in zip(np.eye(3), rotate):
+            if deg:
+                m.apply_transform(trimesh.transformations.rotation_matrix(np.radians(deg), axis, c))
+    if move:
+        m.apply_translation(np.asarray(move, float))
+    return m
+
+
 def load_views(stls: list[Path], labels: list[str] | None, colors: list[str] | None,
-               explode: list | None, factor: float) -> list[PartView]:
+               explode: list | None, factor: float, poses: list | None = None) -> list[PartView]:
     meshes = [trimesh.load_mesh(p, force="mesh") for p in stls]
+    if poses:
+        meshes = [pose(m, *ps) for m, ps in zip(meshes, poses)]
     shifts = [np.asarray(e, float) for e in explode] if explode else auto_explode(meshes, factor)
     return [PartView(m, (labels or [p.stem for p in stls])[i],
                      to_rgb((colors or [])[i] if colors and i < len(colors) and colors[i]
@@ -205,8 +224,14 @@ def from_spec(spec_path: Path) -> dict:
         raise SystemExit("в spec нет parts")
     stls = [base / it["stl"] for it in items]
     explode = [it.get("explode", [0, 0, 0]) for it in items] if any("explode" in it for it in items) else None
+    poses = [(it.get("rotate"), it.get("move")) for it in items]
+    for it, (rot, mv) in zip(items, poses):
+        for key, val in (("rotate", rot), ("move", mv)):
+            if val is not None and not (isinstance(val, list) and len(val) == 3):
+                raise SystemExit(f"spec: у детали {it['stl']} «{key}» — список из 3 чисел, например [180, 0, 0]")
     parts = load_views(stls, [it.get("label", Path(it["stl"]).stem) for it in items],
-                       [it.get("color") for it in items], explode, float(spec.get("explode_factor", 1.0)))
+                       [it.get("color") for it in items], explode, float(spec.get("explode_factor", 1.0)),
+                       poses)
     return sheet(parts, spec.get("title", ""), base / spec.get("out", "ref.png"),
                  spec.get("elev", 24), spec.get("azim", -58))
 

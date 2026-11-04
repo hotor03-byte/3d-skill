@@ -54,3 +54,30 @@ def test_spec_file(tmp_path):
 
 def test_missing_file_code_2(tmp_path):
     assert rr.main([str(tmp_path / "none.stl")]) == 2
+
+
+def test_pose_puts_print_oriented_lid_on_box(tmp_path, capsys):
+    # крышка лежит «как печатать» (на столе); в сборке — перевернуть и поставить на коробку высотой 30
+    write_stl(tmp_path / "box.stl", box_triangles(60, 40, 30))
+    write_stl(tmp_path / "lid.stl", box_triangles(60, 40, 2))
+    spec = {"out": "r.png", "parts": [{"stl": "box.stl"},
+                                      {"stl": "lid.stl", "rotate": [180, 0, 0], "move": [0, 0, 30]}]}
+    (tmp_path / "s.json").write_text(json.dumps(spec), encoding="utf-8")
+    assert rr.main(["--spec", str(tmp_path / "s.json")]) == 0
+    assert json.loads(capsys.readouterr().out)["size_mm"] == [60.0, 40.0, 32.0]
+
+
+def test_pose_rotates_about_own_center():
+    m = trimesh.creation.box(extents=[10, 20, 2])
+    m.apply_translation([50, 0, 1])
+    r = rr.pose(m, rotate=[0, 0, 90])
+    assert np.allclose(r.bounds.mean(0), m.bounds.mean(0))            # центр на месте
+    assert np.allclose(r.extents, [20, 10, 2])
+
+
+def test_spec_bad_rotate(tmp_path):
+    write_stl(tmp_path / "a.stl", box_triangles(10, 10, 10))
+    spec = {"out": "r.png", "parts": [{"stl": "a.stl", "rotate": 180}]}
+    (tmp_path / "s.json").write_text(json.dumps(spec), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        rr.main(["--spec", str(tmp_path / "s.json")])

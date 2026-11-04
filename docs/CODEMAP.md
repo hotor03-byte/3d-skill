@@ -16,7 +16,8 @@ STL ─► check_fit.py ─► (снимок cadgen + самопроверка) 
         │
         ├─► plate_layout.py ─► STL по столам + план PNG + JSON
         ├─► render_ref.py   ─► PNG «В сборе / Разнесено»
-        └─► compare_ref.py  ─► лист «фото | модель» + ширина силуэта по уровням (модель по фото)
+        ├─► ref_zoom.py     ─► куски фото с сеткой пикселей + проверка своей обводки (до модели)
+        └─► compare_ref.py  ─► «фото | модель | наложение»: силуэт, вырезы, точки, ракурс, ИТОГ (после модели)
         ▼
 отдача STL + цифры (время, граммы, ₽) + запись в Obsidian
 ```
@@ -31,13 +32,14 @@ STL ─► check_fit.py ─► (снимок cadgen + самопроверка) 
 | `scripts/check_fit.py` | 254 | только stdlib | стол, угол, замкнутость, опора, масса при 100 % |
 | `scripts/slice_check.py` | 295 | stdlib + Bambu Studio | нарезка без окна: время, граммы, поддержки, предупреждения |
 | `scripts/plate_layout.py` | 350 | numpy, scipy, shapely, trimesh, pillow | укладка STL по столам |
-| `scripts/render_ref.py` | 242 | numpy, trimesh, matplotlib | референс сборки (z-buffer) |
-| `scripts/compare_ref.py` | ~170 | numpy, scipy, pillow | сравнение с фото: силуэт, ширина по уровням, лист |
+| `scripts/render_ref.py` | ~260 | numpy, trimesh, matplotlib | референс сборки (z-buffer), `rotate`/`move` детали в сборку |
+| `scripts/compare_ref.py` | ~640 | numpy, scipy, pillow, trimesh | сравнение с фото: STL в ортопроекции, наложение, вырезы, точки, ракурс, итог |
+| `scripts/ref_zoom.py` | ~200 | pillow | куски фото ×k с сеткой в исходных пикселях, своя обводка поверх |
 | `examples/shell_from_photo.py` | ~400 | numpy, scipy, shapely, trimesh, manifold3d | образец оболочки по фото (маска) |
 | `scripts/threejs_to_stl.mjs` | 135 | node, three, tsx | фабрика img2threejs → STL |
 | `scripts/requirements.txt` | 6 | — | пакеты для `uv run --with-requirements` |
 | `package.json` | — | — | three, tsx для threejs_to_stl |
-| `tests/` | — | pytest | 38 тестов, см. ниже |
+| `tests/` | — | pytest | 63 теста, см. ниже |
 
 ## check_fit.py
 | Функция | Что делает |
@@ -91,9 +93,19 @@ STL ─► check_fit.py ─► (снимок cadgen + самопроверка) 
 ## compare_ref.py
 | Элемент | Что делает |
 | --- | --- |
-| `silhouette(img, tol, mode)` | маска предмета: auto — отличие от цвета рамки, dark/light — порог яркости; размыкание убирает стрелки размеров, самая большая область, дыры закрыты |
+| `object_mask(img, tol, mode)` → (силуэт, с вырезами) | auto — отличие от цвета рамки; dark/light — порог `auto_level` (середина «предмет … фон»), блики светлее фона тоже предмет; размыкание убирает стрелки; широкое замыкание только для внешнего силуэта, вырезы без сглаживания |
+| `stl_raster(path, view, h, turn)` | ортопроекция STL (PIL-полигоны, 256 тыс. треугольников за 0,3 с), оси `--stl-view`, поворот вокруг вертикали |
+| `find_turn` | ракурс снимка: поворот с наибольшим IoU силуэтов (5°, затем 1°) |
 | `profile(m)` | отношение ширина/высота, ширина и центр силуэта на уровнях 10…90 % высоты |
-| `panel`, `main` | кадр с красным контуром и синей сеткой; лист «фото \| модели»; `diff_width` и `diff_aspect` к фото; `--json` |
+| `read_points`, `umeyama`, `align` | контрольные точки; подобие «сдвиг + масштаб + поворот» по точкам (≥ 2), иначе по рамке силуэта |
+| `place`, `holes`, `traced`, `contour_gap`, `iou` | модель на кадре фото (аффинное преобразование); вырезы фото (фон или обводка JSON); Хаусдорф контура выреза |
+| `problems`, `mirror_pairs`, `print_report` | «ИТОГ — ПРАВИТЬ» по порогам `TOL_*`; несимметричное фото (снимок под углом) |
+| `panel`, `draw_overlay`, `details`, `main` | лист «фото \| модель \| наложение» + крупные куски; `--json` |
+
+## ref_zoom.py
+`parse_box` / `clip_box` → `zoom(img, box, k, step, traces, closed)`: LANCZOS ×k, линии на кратных `step`, каждая
+пятая красная с подписью, ломаные из JSON поверх. Написан помощником fl-code (gpt-oss/qwen), исправлены сетка
+не от кратных координат, код 2 при ошибке рамки, `--closed`.
 
 ## threejs_to_stl.mjs
 `parseArgs` → `pickFactory` (default или `create*`) → `collectTriangles` (мировые координаты, InstancedMesh) →
@@ -105,8 +117,10 @@ STL ─► check_fit.py ─► (снимок cadgen + самопроверка) 
 | `test_check_fit.py` | 13 | куб двоичный/текст, угол, высота, дыра, вывернутые нормали, опора, мусор, JSON, переменные, стол с пустым углом |
 | `test_slice_check.py` | 10 | цепочка inherits, свои пресеты важнее, подсказки, зацикливание, замены, граммы, разбор, нет слайсера, **настоящая нарезка** (если есть Bambu Studio) |
 | `test_plate_layout.py` | 6 | один стол с зазором, два стола, свободный угол, «не влезает», диагональ `--step 15`, ошибки ввода |
-| `test_render_ref.py` | 5 | z-buffer прячет дальнюю деталь, разнос, PNG, spec, нет файла |
+| `test_render_ref.py` | 7 | z-buffer прячет дальнюю деталь, разнос, PNG, spec, нет файла, крышка в сборку (`rotate`/`move`), поворот вокруг центра |
 | `test_compare_ref.py` | 3 | одинаковая форма → разница ≈ 0; модель 1 : 1 против фото 0,8 : 1 → замечена; тёмный предмет со стрелкой и вырезом |
+| `test_compare_ref_overlay.py` | 14 | оси вида, STL с окном, совпадение и сдвиг выреза, точки, подгонка, трещина у края, наклон 4° по точкам, скруглённый угол выреза замечен, обводка `--ref-trace`, несимметричное фото, подбор ракурса 30° |
+| `test_ref_zoom.py` | 9 | рамка, обрезка, сетка на кратных координатах, обводка (открытая/замкнутая), файлы, код 2 |
 | `test_threejs_to_stl.py` | 1 | Y-вверх → Z, масштаб, замкнутость (если есть node и npm-пакеты) |
 
 Запуск (Windows, из корня репозитория):
