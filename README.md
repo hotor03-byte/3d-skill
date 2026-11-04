@@ -18,6 +18,8 @@ Claude строит модели кодом (build123d) или по картин
 * «Подводные камни» в навыке — найденные на практике ошибки cadgen: Claude не тратит попытки на их повтор.
 * Раскладка столов, референс сборки и нарезка — готовые скрипты (`plate_layout.py`, `render_ref.py`,
   `slice_check.py`): раньше Claude писал их заново в каждом проекте.
+* Модель по фото — сначала «Разбор референса» (таблица деталей, замеры, вопросы до модели), после — лист
+  `compare_ref.py` «фото | модель» с расхождениями в цифрах.
 * Масса и время — из настоящей нарезки Bambu Studio, а не «≤ N г при 100 %» (кубик 20 мм: 3,5 г вместо 10,2 г).
 
 ## Установка (Windows, PowerShell)
@@ -120,6 +122,8 @@ python -m venv .venv
   scripts/slice_check.py       нарезка в Bambu Studio без окна: время, граммы, поддержки, «висящие» места
   scripts/plate_layout.py      раскладка STL по столам: зазор, свободный угол после центровки, план PNG
   scripts/render_ref.py        референс «В сборе / Разнесено» PNG (z-buffer, подписи)
+  scripts/compare_ref.py       модель по фото: лист «фото | модель» в одном масштабе, ширина силуэта по уровням
+  examples/shell_from_photo.py образец оболочки по фото (маска): замеры силуэта, посадка на лицо, прорези, рельеф
   scripts/threejs_to_stl.mjs   модель img2threejs → STL (Y-вверх → Z-вверх, на стол, по центру)
   scripts/requirements.txt     numpy, scipy, shapely, trimesh, pillow, matplotlib (для uv run)
   package.json                 three, tsx для threejs_to_stl.mjs

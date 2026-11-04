@@ -15,7 +15,8 @@
 STL ─► check_fit.py ─► (снимок cadgen + самопроверка) ─► dfam-check ─► slice_check.py (Bambu Studio CLI)
         │
         ├─► plate_layout.py ─► STL по столам + план PNG + JSON
-        └─► render_ref.py   ─► PNG «В сборе / Разнесено»
+        ├─► render_ref.py   ─► PNG «В сборе / Разнесено»
+        └─► compare_ref.py  ─► лист «фото | модель» + ширина силуэта по уровням (модель по фото)
         ▼
 отдача STL + цифры (время, граммы, ₽) + запись в Obsidian
 ```
@@ -31,10 +32,12 @@ STL ─► check_fit.py ─► (снимок cadgen + самопроверка) 
 | `scripts/slice_check.py` | 295 | stdlib + Bambu Studio | нарезка без окна: время, граммы, поддержки, предупреждения |
 | `scripts/plate_layout.py` | 350 | numpy, scipy, shapely, trimesh, pillow | укладка STL по столам |
 | `scripts/render_ref.py` | 242 | numpy, trimesh, matplotlib | референс сборки (z-buffer) |
+| `scripts/compare_ref.py` | ~170 | numpy, scipy, pillow | сравнение с фото: силуэт, ширина по уровням, лист |
+| `examples/shell_from_photo.py` | ~400 | numpy, scipy, shapely, trimesh, manifold3d | образец оболочки по фото (маска) |
 | `scripts/threejs_to_stl.mjs` | 135 | node, three, tsx | фабрика img2threejs → STL |
 | `scripts/requirements.txt` | 6 | — | пакеты для `uv run --with-requirements` |
 | `package.json` | — | — | three, tsx для threejs_to_stl |
-| `tests/` | — | pytest | 35 тестов, см. ниже |
+| `tests/` | — | pytest | 38 тестов, см. ниже |
 
 ## check_fit.py
 | Функция | Что делает |
@@ -85,6 +88,13 @@ STL ─► check_fit.py ─► (снимок cadgen + самопроверка) 
 | `auto_explode(meshes, factor)` | ступени вверх по высоте + разнос в стороны от центра |
 | `load_views`, `sheet`, `from_spec`, `main` | два вида на листе, подписи на «Разнесено», JSON-описание сборки |
 
+## compare_ref.py
+| Элемент | Что делает |
+| --- | --- |
+| `silhouette(img, tol, mode)` | маска предмета: auto — отличие от цвета рамки, dark/light — порог яркости; размыкание убирает стрелки размеров, самая большая область, дыры закрыты |
+| `profile(m)` | отношение ширина/высота, ширина и центр силуэта на уровнях 10…90 % высоты |
+| `panel`, `main` | кадр с красным контуром и синей сеткой; лист «фото \| модели»; `diff_width` и `diff_aspect` к фото; `--json` |
+
 ## threejs_to_stl.mjs
 `parseArgs` → `pickFactory` (default или `create*`) → `collectTriangles` (мировые координаты, InstancedMesh) →
 `normalize` (Y-вверх → Z, масштаб `--height-mm`, на стол, по центру) → `writeBinaryStl`.
@@ -96,6 +106,7 @@ STL ─► check_fit.py ─► (снимок cadgen + самопроверка) 
 | `test_slice_check.py` | 10 | цепочка inherits, свои пресеты важнее, подсказки, зацикливание, замены, граммы, разбор, нет слайсера, **настоящая нарезка** (если есть Bambu Studio) |
 | `test_plate_layout.py` | 6 | один стол с зазором, два стола, свободный угол, «не влезает», диагональ `--step 15`, ошибки ввода |
 | `test_render_ref.py` | 5 | z-buffer прячет дальнюю деталь, разнос, PNG, spec, нет файла |
+| `test_compare_ref.py` | 3 | одинаковая форма → разница ≈ 0; модель 1 : 1 против фото 0,8 : 1 → замечена; тёмный предмет со стрелкой и вырезом |
 | `test_threejs_to_stl.py` | 1 | Y-вверх → Z, масштаб, замкнутость (если есть node и npm-пакеты) |
 
 Запуск (Windows, из корня репозитория):
