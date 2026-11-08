@@ -147,11 +147,19 @@ class Field:
             hh = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
             self.d[sl] = b * (1 - hh) + a * hh - k * hh * (1 - hh)
 
-    def sub(self, prim: Prim) -> None:
+    def sub(self, prim: Prim, k: float = 0.0) -> None:
+        """Вычесть; k > 0 — края выреза скруглены (бороздка без рваной кромки)."""
         f, bmin, bmax = prim
-        sl, X, Y, Z = self._region(bmin - 1, bmax + 1)
-        if X.size:
-            self.d[sl] = np.maximum(self.d[sl], -np.nan_to_num(f(X, Y, Z), nan=FAR).astype(np.float32))
+        sl, X, Y, Z = self._region(bmin - 1 - k, bmax + 1 + k)
+        if not X.size:
+            return
+        a = self.d[sl]
+        b = -np.nan_to_num(f(X, Y, Z), nan=FAR).astype(np.float32)
+        if k <= 0:
+            self.d[sl] = np.maximum(a, b)
+        else:   # гладкий максимум
+            hh = np.clip(0.5 - 0.5 * (b - a) / k, 0, 1)
+            self.d[sl] = b * (1 - hh) + a * hh + k * hh * (1 - hh)
 
     def mesh(self, min_volume: float = 1.0):
         """Замкнутая сетка одним куском; несколько кусков -> RuntimeError (деталь «висит» отдельно)."""
@@ -165,9 +173,17 @@ class Field:
         m.update_faces(m.nondegenerate_faces())
         m.remove_unreferenced_vertices()
         m.merge_vertices()
-        parts = [c for c in m.split(only_watertight=False) if abs(c.volume) > min_volume]
+        parts = sorted((c for c in m.split(only_watertight=False) if abs(c.volume) > min_volume),
+                       key=lambda c: -abs(c.volume))
         if len(parts) != 1:
-            raise RuntimeError(f"сетка из {len(parts)} кусков, центры: "
+            main = parts[0]
+            # пустота: внутренняя оболочка — внутри рамки тела, обход граней обратный (знак объёма другой)
+            voids = [c for c in parts[1:] if (c.bounds[0] > main.bounds[0]).all()
+                     and (c.bounds[1] < main.bounds[1]).all() and c.volume * main.volume < 0]
+            if voids:
+                raise RuntimeError("пустота внутри тела (вырез не дошёл до поверхности — ноздря, глаз?), центры: "
+                                   + ", ".join(str(c.bounds.mean(0).round(1)) for c in voids))
+            raise RuntimeError(f"сетка из {len(parts)} кусков (деталь висит отдельно), центры: "
                                + ", ".join(str(c.bounds.mean(0).round(1)) for c in parts))
         out = parts[0]
         out.fix_normals()
@@ -248,18 +264,72 @@ def surface_y(F: Field, x: float, z: float, side: int) -> float:
 
 
 def engrave_line(F: Field, xz: Sequence[Sequence[float]], side: int, r: float = 0.6,
-                 depth: float = 0.45, samples: int = 4) -> None:
+                 depth: float = 0.45, samples: int = 4, k: float = 0.3, smooth: int = 2) -> None:
     """Бороздка по наружной поверхности вдоль ломаной xz (мм): рот, волны уха, складки, пальцы.
 
     Поверхность берётся в каждой точке (samples точек на отрезок); центр трубки радиуса r — на r - depth
     НАД поверхностью, так что вырез ровно depth в глубину и ~2·sqrt(2·r·depth - depth²) в ширину;
     при r >= 0,6 и depth >= 0,4 бороздка печатается соплом 0,4.
+    smooth — полуширина скользящего среднего по найденной поверхности (шаг сетки даёт «лесенку» — рваную
+    бороздку, пудель v2); k — скругление кромки (Field.sub).
     """
     dense = []
     for (x0, z0), (x1, z1) in zip(xz[:-1], xz[1:]):
         for t in np.linspace(0, 1, samples, endpoint=False):
             dense.append((x0 + (x1 - x0) * t, z0 + (z1 - z0) * t))
     dense.append(tuple(xz[-1]))
-    pts = [np.array([x, side * (abs(surface_y(F, x, z, side)) + (r - depth)), z]) for x, z in dense]
+    ys = np.array([abs(surface_y(F, x, z, side)) for x, z in dense])
+    if smooth > 0 and len(ys) > 2:
+        pad = np.pad(ys, smooth, mode="edge")
+        ys = np.convolve(pad, np.ones(2 * smooth + 1) / (2 * smooth + 1), mode="valid")
+    pts = [np.array([x, side * (y + (r - depth)), z]) for (x, z), y in zip(dense, ys)]
     for p0, p1 in zip(pts[:-1], pts[1:]):
-        F.sub(capsule(p0, p1, r, r))
+        F.sub(capsule(p0, p1, r, r), k)
+
+
+def halfspace(c, normal, box: float) -> Prim:
+    """Полупространство «за плоскостью» (со стороны -normal), ограниченное рамкой ±box вокруг c — для среза."""
+    c = np.asarray(c, float)
+    n = np.asarray(normal, float) / np.linalg.norm(normal)
+
+    def f(X, Y, Z):
+        return (X - c[0]) * n[0] + (Y - c[1]) * n[1] + (Z - c[2]) * n[2]
+
+    return f, c - box, c + box
+
+
+def paw(F: Field, heel, forward, up, L: float, W: float, H: float, n_toes: int = 4,
+        k: float = 1.6, toe_k: float = 0.2) -> None:
+    """Лапа-«тапочка» собаки/кошки: высокая пятка, к носку ниже, ровная подошва, на носке n_toes пальцев.
+
+    heel — центр пятки: над осью лапы на H/2 − радиус лапы (подошва продолжает низ лапы, пятка торчит
+    вверх клином — так на видео); forward — куда смотрит носок (≈ вдоль лапы), up — от подошвы вверх;
+    L — длина, W — ширина, H — высота у пятки (у пальцев ~0,55 H). Пальцы — валики веером на передней
+    половине, их кончики — бугорки у подошвы. Замер пуделя (кадр 10,8 с): L 17, H 10 → 5, W 7 мм.
+    Стандарт пуделя: «лапы небольшие, овальные, пальцы выгнуты, подушечки толстые».
+    Урок v2: рёбра по кругу (fluted) дают бутон-чеснок без подошвы — для лапы не годится.
+    """
+    f = np.asarray(forward, float); f = f / np.linalg.norm(f)
+    u = np.asarray(up, float); u = u - f * (u @ f); u = u / np.linalg.norm(u)
+    s = np.cross(f, u)
+    heel = np.asarray(heel, float)
+    # подошва — из нижних краёв пятки, плюсны и пальцев (без среза: срез плоскостью задевает соседей)
+    F.add(ellipsoid(heel + f * 0.25 * L - u * 0.05 * H, (0.34 * L, 0.47 * W, 0.45 * H), f), k)  # пятка
+    F.add(ellipsoid(heel + f * 0.5 * L - u * 0.24 * H, (0.28 * L, 0.48 * W, 0.26 * H), f), k)  # плюсна
+    # передняя половина сверху — пальцы (на видео бороздки видны сверху от носка до середины)
+    rt = min(W / (2 * n_toes) * 1.7, 0.34 * H)
+    for i in range(n_toes):
+        t = (i - (n_toes - 1) / 2) / max(1.0, (n_toes - 1) / 2)          # -1 … 1
+        side = s * t * (W / 2 - rt * 0.85)
+        root = heel + f * 0.58 * L + side * 0.75 - u * (0.5 * H - 1.15 * rt)  # короткие пальцы на носке
+        tip = heel + f * (L - rt - 0.06 * L * abs(t)) + side - u * (0.5 * H - rt)
+        knuckle = (root + tip) / 2 + u * 0.25 * H                           # выгнутый палец («костяшка»)
+        F.add(capsule(root, knuckle, rt * 0.85, rt), toe_k)
+        F.add(capsule(knuckle, tip, rt, rt * 0.95), toe_k)
+    # бороздки между пальцами сверху: от носка назад до середины ступни
+    for i in range(n_toes - 1):
+        t = (i + 0.5 - (n_toes - 1) / 2) / max(1.0, (n_toes - 1) / 2)
+        gap = s * t * (W / 2 - rt * 0.85)
+        front = heel + f * (L - 0.6 * rt) + gap - u * (0.5 * H - 2.1 * rt)
+        back = heel + f * 0.6 * L + gap * 0.75 - u * (0.5 * H - 2.6 * rt)
+        F.sub(capsule(back, front, 0.3 * rt, 0.5 * rt), 0.2)

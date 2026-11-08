@@ -111,3 +111,47 @@ def test_detail_sheet_rejects_single_image(tmp_path):
 
     with pytest.raises(ValueError, match="минимум 2"):
         ds.parse_row(f"Морда={tmp_path / 'a.png'}")
+
+
+def test_paw_is_one_piece_wider_at_toes_than_at_heel():
+    F = sk.Field((-6, -10, -10), (26, 10, 10), 0.2)
+    sk.paw(F, heel=(0, 0, 0), forward=(1, 0, 0), up=(0, 0, 1), L=18, W=10, H=9, n_toes=4)
+    m = F.mesh()
+    assert m.is_watertight
+    v = m.vertices
+    width = lambda x0, x1: np.ptp(v[(v[:, 0] > x0) & (v[:, 0] < x1)][:, 1])
+    height = lambda x0, x1: np.ptp(v[(v[:, 0] > x0) & (v[:, 0] < x1)][:, 2])
+    assert width(13, 16) > width(-2, 1)          # спереди шире (пальцы), сзади узко (пятка)
+    assert height(-1, 3) > height(14, 17)        # пятка выше носка — «тапочка», не бутон
+
+
+def test_smooth_engrave_keeps_groove_edge_smooth():
+    F = sk.Field((-20, -12, -12), (20, 12, 12), 0.2)
+    F.add(sk.capsule((-10, 0, 0), (10, 0, 0), 8, 8))
+    sk.engrave_line(F, [(-6, 2), (0, 2.6), (6, 2)], side=+1, r=0.6, depth=0.4, k=0.3)
+    m = F.mesh()
+    assert m.is_watertight and len(m.split(only_watertight=False)) == 1
+
+
+def test_cut_that_misses_the_surface_is_reported_as_void():
+    F = sk.Field((-12, -12, -12), (12, 12, 12), 0.25)
+    F.add(sk.sphere((0, 0, 0), 8))
+    F.sub(sk.sphere((0, 0, 3), 1.0), 0.3)       # «ноздря» в 4 мм под поверхностью
+    with pytest.raises(RuntimeError, match="пустота"):
+        F.mesh()
+
+
+def test_sharp_frames_picks_the_sharp_frame(tmp_path):
+    cv2 = pytest.importorskip("cv2")
+    import sharp_frames as sf
+
+    path = tmp_path / "v.avi"
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 10, (160, 120))
+    base = np.full((120, 160, 3), 200, np.uint8)
+    cv2.rectangle(base, (40, 30), (120, 90), (20, 20, 20), -1)
+    for i in range(10):
+        f = base if i == 6 else cv2.GaussianBlur(base, (0, 0), 3)
+        w.write(f)
+    w.release()
+    rows = sf.rank(path, 0, 1.0, "dark", 60)
+    assert rows[0][0] == 6
