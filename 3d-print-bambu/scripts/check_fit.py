@@ -112,11 +112,14 @@ def mesh_facts(tris: list[Tri]) -> dict:
         for i in range(3):
             e = (keys[i], keys[(i + 1) % 3]) if keys[i] < keys[(i + 1) % 3] else (keys[(i + 1) % 3], keys[i])
             edges[e] = edges.get(e, 0) + 1
-    bad_edges = sum(1 for n in edges.values() if n != 2)
+    # нечётное число треугольников у ребра — дыра; чётное > 2 — поверхность касается сама себя (рука у тела
+    # на сетке нейросети): тело замкнуто, слайсер печатает — предупреждение, а не проблема (05.11.2026)
+    bad_edges = sum(1 for n in edges.values() if n % 2)
+    touching = sum(1 for n in edges.values() if n > 2 and n % 2 == 0)
     size = [hi[k] - lo[k] for k in range(3)]
     return {"triangles": len(tris), "size_mm": [round(s, 2) for s in size],
             "volume_cm3": round(abs(volume) / 1000.0, 2), "inverted": volume < 0,
-            "watertight": bad_edges == 0, "open_or_shared_edges": bad_edges,
+            "watertight": bad_edges == 0, "open_or_shared_edges": bad_edges, "touching_edges": touching,
             "degenerate_triangles": degenerate, "base_area_mm2": round(base_area, 1)}
 
 
@@ -197,7 +200,10 @@ def check(path: Path) -> dict:
     if not place["ok_variant"]:
         problems.append(f"не помещается на стол {BED_X:g}×{BED_Y:g}×{BED_Z:g} без угловой зоны — резать на части")
     if not facts["watertight"]:
-        problems.append(f"сетка не замкнута: {facts['open_or_shared_edges']} рёбер")
+        problems.append(f"сетка не замкнута: {facts['open_or_shared_edges']} открытых рёбер")
+    if facts["touching_edges"]:
+        warnings.append(f"поверхность касается сама себя по {facts['touching_edges']} рёбрам (обычно безвредно; "
+                        "при ошибке слайсера — Repair в Bambu Studio)")
     if facts["volume_cm3"] <= 0:
         problems.append("нулевой объём")
     if facts["inverted"] and facts["volume_cm3"] > 0:
