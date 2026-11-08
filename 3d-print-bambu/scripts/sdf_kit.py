@@ -333,3 +333,46 @@ def paw(F: Field, heel, forward, up, L: float, W: float, H: float, n_toes: int =
         front = heel + f * (L - 0.6 * rt) + gap - u * (0.5 * H - 2.1 * rt)
         back = heel + f * 0.6 * L + gap * 0.75 - u * (0.5 * H - 2.6 * rt)
         F.sub(capsule(back, front, 0.3 * rt, 0.5 * rt), 0.2)
+
+
+# ---------------------------------------------------------------- вырезание силуэтов
+def polygon_sdf_2d(px: np.ndarray, pz: np.ndarray, poly: Sequence[Sequence[float]]) -> np.ndarray:
+    """Знаковое расстояние до замкнутого многоугольника на плоскости (x, z): < 0 внутри."""
+    poly = np.asarray(poly, float)
+    d2 = np.full(px.shape, np.inf)
+    inside = np.zeros(px.shape, bool)
+    for (ax, az), (bx, bz) in zip(poly, np.roll(poly, -1, axis=0)):
+        ex, ez = bx - ax, bz - az
+        wx, wz = px - ax, pz - az
+        t = np.clip((wx * ex + wz * ez) / max(ex * ex + ez * ez, 1e-12), 0, 1)
+        d2 = np.minimum(d2, (wx - ex * t) ** 2 + (wz - ez * t) ** 2)
+        cond = (az <= pz) != (bz <= pz)                     # чётность пересечений луча вправо
+        xcross = ax + (pz - az) * ex / np.where(np.abs(ez) < 1e-12, 1e-12, ez)
+        inside ^= cond & (px < xcross)
+    d = np.sqrt(d2)
+    return np.where(inside, -d, d)
+
+
+def carved(profile_xz: Sequence[Sequence[float]], width_x: Sequence[float], width_half: Sequence[float],
+           r: float = 1.5, y0: float = 0.0) -> Prim:
+    """Тело «вырезанием силуэтов», как скульптор по чертежу: профиль сбоку (многоугольник в x, z) ∩ ширина
+    сверху (полуширина по Y как функция x), рёбра скруглены радиусом r.
+
+    Для морды, головы, лап с плоскими гранями — где капсулы и эллипсоиды дают «дельфина»
+    (пудель v3: морда «как будто не поменялась»). Профиль обводить по самому резкому кадру сбоку
+    (sharp_frames --crop), ширину — по кадру сверху/спереди.
+    """
+    poly = np.asarray(profile_xz, float)
+    wx = np.asarray(width_x, float)
+    ww = np.asarray(width_half, float)
+
+    def f(X, Y, Z):
+        dp = polygon_sdf_2d(X, Z, poly) + r
+        dw = np.abs(Y - y0) - np.interp(X, wx, ww) + r
+        out = np.sqrt(np.maximum(dp, 0) ** 2 + np.maximum(dw, 0) ** 2) + np.minimum(np.maximum(dp, dw), 0)
+        return out - r
+
+    wmax = float(ww.max())
+    lo = np.array([poly[:, 0].min(), y0 - wmax, poly[:, 1].min()])
+    hi = np.array([poly[:, 0].max(), y0 + wmax, poly[:, 1].max()])
+    return f, lo, hi

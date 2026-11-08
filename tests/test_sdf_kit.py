@@ -155,3 +155,24 @@ def test_sharp_frames_picks_the_sharp_frame(tmp_path):
     w.release()
     rows = sf.rank(path, 0, 1.0, "dark", 60)
     assert rows[0][0] == 6
+
+
+def test_polygon_sdf_sign_and_distance():
+    sq = [(0, 0), (10, 0), (10, 10), (0, 10)]
+    x = np.array([5.0, 12.0, 5.0])
+    z = np.array([5.0, 5.0, 9.0])
+    d = sk.polygon_sdf_2d(x, z, sq)
+    assert d[0] == pytest.approx(-5) and d[1] == pytest.approx(2) and d[2] == pytest.approx(-1)
+
+
+def test_carved_follows_side_profile_and_top_width():
+    # клин-морда: высокая у «стопа» (x=20), низкая у носа (x=0); ширина 2 у носа, 4 у стопа
+    wedge = [(0, 0), (20, 0), (20, 10), (0, 5)]
+    F = sk.Field((-4, -8, -4), (24, 8, 14), 0.2)
+    F.add(sk.carved(wedge, [0, 20], [2, 4], r=1.0))
+    m = F.mesh()
+    v = m.vertices
+    near = lambda x0, x1: v[(v[:, 0] > x0) & (v[:, 0] < x1)]
+    assert np.ptp(near(18, 19.5)[:, 2]) > 1.6 * np.ptp(near(0.5, 2)[:, 2])     # профиль сбоку — клин
+    assert np.ptp(near(18, 19.5)[:, 1]) > 1.6 * np.ptp(near(0.5, 2)[:, 1])     # сверху сужается к носу
+    assert m.extents[0] == pytest.approx(20, abs=0.5)

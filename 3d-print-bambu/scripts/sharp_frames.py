@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 EDGE_BAND = 9          # ширина полосы вокруг края предмета, px
-MIN_EDGE_PX = 2000     # меньше — предмета в кадре почти нет, кадр не оценивается
+MIN_EDGE_PX = 300      # меньше — предмета в кадре почти нет, кадр не оценивается
 
 
 def edge_sharpness(frame: np.ndarray, mode: str = "dark", level: int = 60) -> float:
@@ -55,8 +55,10 @@ def save(path: Path, img: np.ndarray) -> None:
     buf.tofile(str(path))
 
 
-def rank(video: Path, t0: float, t1: float, mode: str, level: int) -> list[tuple[int, float, float]]:
-    """[(номер кадра, секунда, резкость)] по убыванию резкости в окне [t0, t1)."""
+def rank(video: Path, t0: float, t1: float, mode: str, level: int,
+         roi: tuple[int, int, int, int] | None = None) -> list[tuple[int, float, float]]:
+    """[(номер кадра, секунда, резкость)] по убыванию резкости в окне [t0, t1); roi — мерить только в куске
+    (голова, лапа): общий кадр бывает резким по телу, а нужная деталь смазана."""
     import cv2
 
     cap = cv2.VideoCapture(str(video))
@@ -70,6 +72,9 @@ def rank(video: Path, t0: float, t1: float, mode: str, level: int) -> list[tuple
         ok, f = cap.read()
         if not ok:
             break
+        if roi:
+            x0, y0, x1, y1 = roi
+            f = f[y0:y1, x0:x1]
         out.append((i, i / fps, edge_sharpness(f, mode, level)))
     cap.release()
     return sorted(out, key=lambda r: -r[2])
@@ -83,7 +88,7 @@ def main(argv=None) -> int:
     ap.add_argument("--top", type=int, default=4)
     ap.add_argument("--mode", choices=["dark", "light"], default="dark")
     ap.add_argument("--level", type=int, default=60, help="порог яркости предмета")
-    ap.add_argument("--crop", help="x0,y0,x1,y1 — кусок для увеличения")
+    ap.add_argument("--crop", help="x0,y0,x1,y1 — кусок: по нему мерится резкость и он увеличивается")
     ap.add_argument("--scale", type=float, default=3.0)
     ap.add_argument("--out", required=True, type=Path)
     a = ap.parse_args(argv)
@@ -91,7 +96,8 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     import cv2
 
-    rows = rank(a.video, a.t0, a.t1, a.mode, a.level)
+    roi = tuple(int(v) for v in a.crop.split(",")) if a.crop else None
+    rows = rank(a.video, a.t0, a.t1, a.mode, a.level, roi)
     if not rows or rows[0][2] == 0:
         print("предмет в кадрах не найден — проверь --mode/--level и окно времени")
         return 1
