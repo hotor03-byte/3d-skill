@@ -176,3 +176,14 @@ def test_carved_follows_side_profile_and_top_width():
     assert np.ptp(near(18, 19.5)[:, 2]) > 1.6 * np.ptp(near(0.5, 2)[:, 2])     # профиль сбоку — клин
     assert np.ptp(near(18, 19.5)[:, 1]) > 1.6 * np.ptp(near(0.5, 2)[:, 1])     # сверху сужается к носу
     assert m.extents[0] == pytest.approx(20, abs=0.5)
+
+
+def test_enhance_bright_lifts_dark_detail():
+    pytest.importorskip("cv2")
+    import sharp_frames as sf
+
+    img = np.full((40, 40, 3), 20, np.uint8)
+    img[15:25, 15:25] = 35                      # «глаз» на чёрном пластике
+    plain, bright = sf.enhance(img, 2), sf.enhance(img, 2, bright=True)
+    contrast = lambda im: float(im[35:45, 35:45].mean() - im[2:10, 2:10].mean())
+    assert contrast(bright) > 2 * contrast(plain)

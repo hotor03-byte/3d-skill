@@ -37,13 +37,20 @@ def edge_sharpness(frame: np.ndarray, mode: str = "dark", level: int = 60) -> fl
     return float(cv2.Laplacian(g, cv2.CV_32F)[band].var())
 
 
-def enhance(img: np.ndarray, scale: float) -> np.ndarray:
-    """Увеличение Ланцошем + нерезкая маска: мелкие бороздки видны на зуме."""
+def enhance(img: np.ndarray, scale: float, bright: bool = False) -> np.ndarray:
+    """Увеличение Ланцошем + нерезкая маска; bright — CLAHE и гамма 0,55: на чёрном пластике видны
+    глаз, ноздри, пряди (без этого тёмная деталь — сплошное пятно, пудель v4)."""
     import cv2
 
     big = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_LANCZOS4)
     blur = cv2.GaussianBlur(big, (0, 0), 1.2 * scale)
-    return cv2.addWeighted(big, 1.7, blur, -0.7, 0)
+    out = cv2.addWeighted(big, 1.7, blur, -0.7, 0)
+    if bright:
+        lab = cv2.cvtColor(out, cv2.COLOR_BGR2LAB)
+        lab[:, :, 0] = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(6, 6)).apply(lab[:, :, 0])
+        out = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+        out = (np.power(out.astype(np.float32) / 255, 0.55) * 255).clip(0, 255).astype(np.uint8)
+    return out
 
 
 def save(path: Path, img: np.ndarray) -> None:
@@ -90,6 +97,7 @@ def main(argv=None) -> int:
     ap.add_argument("--level", type=int, default=60, help="порог яркости предмета")
     ap.add_argument("--crop", help="x0,y0,x1,y1 — кусок: по нему мерится резкость и он увеличивается")
     ap.add_argument("--scale", type=float, default=3.0)
+    ap.add_argument("--bright", action="store_true", help="высветлить тёмный предмет (CLAHE + гамма)")
     ap.add_argument("--out", required=True, type=Path)
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
@@ -112,7 +120,7 @@ def main(argv=None) -> int:
         save(a.out / f"sharp_{i:05d}.jpg", f)
         if a.crop:
             x0, y0, x1, y1 = (int(v) for v in a.crop.split(","))
-            save(a.out / f"sharp_{i:05d}_crop.jpg", enhance(f[y0:y1, x0:x1], a.scale))
+            save(a.out / f"sharp_{i:05d}_crop.jpg", enhance(f[y0:y1, x0:x1], a.scale, a.bright))
         print(f"{i:5d}  {t:7.2f}  {v:8.0f}")
     med = float(np.median([r[2] for r in rows]))
     print(f"медиана окна {med:.0f} — кадры ниже медианы для деталей не брать")
