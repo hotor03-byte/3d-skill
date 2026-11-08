@@ -58,3 +58,25 @@ def test_dark_mode_ignores_thin_lines_and_holes(tmp_path, capsys):
               "--out", tmp_path / "cmp.png")
     assert rep["фото"]["aspect_w_h"] == pytest.approx(0.8, abs=0.02)
     assert max(abs(v) for v in rep["m"]["diff_width"]) < 0.03
+
+
+def test_ref_clean_drops_shadow_and_door_gap(tmp_path, capsys):
+    # тёмная вешалка на светлой двери: серая тень ниже-правее и щель дверей через весь кадр
+    img = Image.new("RGB", (500, 300), (190, 190, 190))
+    d = ImageDraw.Draw(img)
+    d.rectangle([110, 130, 410, 190], fill=(110, 110, 110))          # тень, сдвинута на 10 px
+    d.rectangle([150, 0, 155, 299], fill=(60, 60, 60))               # щель дверей, 6 px
+    d.rectangle([100, 120, 400, 180], fill=(25, 25, 25))             # предмет 300 × 60
+    ref = tmp_path / "ref.png"
+    img.save(ref)
+    model = tmp_path / "model.png"
+    m = Image.new("RGB", (340, 100), (240, 240, 240))
+    ImageDraw.Draw(m).rectangle([20, 20, 320, 80], fill=(80, 80, 80))
+    m.save(model)
+    args = ("--ref", ref, "--ref-mode", "dark", "--render", model, "--label", "m",
+            "--out", tmp_path / "cmp.png")
+    plain = run(capsys, *args)
+    assert plain["фото"]["aspect_w_h"] < 4.0                         # тень и щель в силуэте
+    clean = run(capsys, *args, "--ref-clean")
+    assert clean["фото"]["aspect_w_h"] == pytest.approx(5.0, abs=0.15)
+    assert max(abs(v) for v in clean["m"]["diff_width"]) < 0.05

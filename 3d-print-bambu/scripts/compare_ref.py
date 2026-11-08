@@ -67,7 +67,7 @@ def _font(size: int):
 
 # ---------- силуэты ----------
 def object_mask(img: Image.Image, tol: float | None = None,
-                mode: str = "auto") -> tuple[np.ndarray, np.ndarray]:
+                mode: str = "auto", clean: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """(силуэт без дыр, силуэт с вырезами) предмета на ровном фоне.
 
     auto  — пиксели, далёкие от медианного цвета рамки кадра (рендер на ровном фоне), tol — по умолчанию 40;
@@ -77,6 +77,8 @@ def object_mask(img: Image.Image, tol: float | None = None,
     Тонкие линии (стрелки размеров) убираются размыканием, остаётся самая большая область. Силуэт без дыр
     заливается после широкого замыкания: блик или трещина, выходящие на край, не оставляют «канал» внутрь.
     Вырезы видны, только если сквозь них виден фон.
+    clean (фото «в деле»: интерьер, тень на стене) — порог между предметом и тенью (auto_level), и тонкие полосы,
+    уходящие за край кадра (щель дверей, провод, край стола), — не предмет.
     """
     from scipy import ndimage
 
@@ -84,13 +86,15 @@ def object_mask(img: Image.Image, tol: float | None = None,
     lum = a.mean(axis=2)
     bg = float(np.median(np.concatenate([lum[0], lum[-1], lum[:, 0], lum[:, -1]])))
     if mode == "dark":
-        m = (lum < (tol if tol is not None else auto_level(lum, bg, -1))) | (lum > bg + BRIGHT_OVER_BG)
+        m = (lum < (tol if tol is not None else auto_level(lum, bg, -1, clean))) | (lum > bg + BRIGHT_OVER_BG)
     elif mode == "light":
-        m = (lum > (tol if tol is not None else auto_level(lum, bg, +1))) | (lum < bg - BRIGHT_OVER_BG)
+        m = (lum > (tol if tol is not None else auto_level(lum, bg, +1, clean))) | (lum < bg - BRIGHT_OVER_BG)
     else:
         border = np.concatenate([a[0], a[-1], a[:, 0], a[:, -1]])
         m = np.linalg.norm(a - np.median(border, axis=0), axis=2) > (tol if tol is not None else 40.0)
     r = max(2, min(m.shape) // 150)
+    if clean:
+        m = drop_border_strips(m, 2 * r)
     m = ndimage.binary_opening(m, iterations=r)
     lab, n = ndimage.label(m)
     if n == 0:
@@ -103,6 +107,23 @@ def object_mask(img: Image.Image, tol: float | None = None,
     return ndimage.binary_fill_holes(wide | raw), raw
 
 
+def drop_border_strips(m: np.ndarray, r: int) -> np.ndarray:
+    """Убрать тонкие (уже 2r) полосы, касающиеся края кадра: щель, провод, край стола за предметом.
+
+    Тонкие части самого предмета (лапы, крючок) края кадра не касаются, если кадр взят с полями.
+    """
+    from scipy import ndimage
+
+    thin = m & ~ndimage.binary_opening(m, iterations=r)
+    lab, n = ndimage.label(thin)
+    if n == 0:
+        return m
+    edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+    strips = np.isin(lab, edge[edge > 0])
+    # «пенёк» полосы у самого предмета размыкание оставляет — срезаем на r; вмятину закроет замыкание
+    return m & ~ndimage.binary_dilation(strips, iterations=r, mask=m)
+
+
 def otsu(values: np.ndarray) -> float:
     """Порог Оцу по яркости 0–255."""
     h, _ = np.histogram(values, 256, (0, 256))
@@ -112,8 +133,11 @@ def otsu(values: np.ndarray) -> float:
     return float(np.argmax(between))
 
 
-def auto_level(lum: np.ndarray, bg: float, side: int) -> float:
+def auto_level(lum: np.ndarray, bg: float, side: int, shadow: bool = False) -> float:
     """Порог dark/light: середина между типичной яркостью предмета и фоном.
+
+    shadow — на фото тень предмета на фоне (вешалка на двери: предмет 15–50, тень 85–120, фон 190): пиксели
+    по эту сторону середины ещё раз делятся по Оцу на «предмет» и «тень», порог — между ними.
 
     Оцу один отрезает освещённую фактуру тёмного предмета (маска: 63 — «каналы» до глаз), фиксированный
     отступ от фона захватывает тень на фоне. Середина «предмет … фон» держит и то, и другое.
@@ -121,12 +145,21 @@ def auto_level(lum: np.ndarray, bg: float, side: int) -> float:
     v = lum[lum < bg + BRIGHT_OVER_BG] if side < 0 else lum[lum > bg - BRIGHT_OVER_BG]
     t = otsu(v)
     obj = v[v <= t] if side < 0 else v[v > t]   # Оцу: класс 0 — яркость ≤ t
-    return (float(np.median(obj)) + bg) / 2 if len(obj) else t
+    if not len(obj):
+        return t
+    level = (float(np.median(obj)) + bg) / 2
+    if shadow:
+        near = lum[lum < level] if side < 0 else lum[lum > level]
+        if len(near):
+            t2 = otsu(near)
+            return t2 + 0.5 if side < 0 else t2   # Оцу: класс «предмет» — яркость ≤ t2 (dark)
+    return level
 
 
-def silhouette(img: Image.Image, tol: float | None = None, mode: str = "auto") -> np.ndarray:
+def silhouette(img: Image.Image, tol: float | None = None, mode: str = "auto",
+               clean: bool = False) -> np.ndarray:
     """Силуэт без дыр (вырезы глаз и т. п. закрыты — сравниваем контур)."""
-    return object_mask(img, tol, mode)[0]
+    return object_mask(img, tol, mode, clean)[0]
 
 
 def parse_view(view: str) -> list[tuple[int, float]]:
@@ -414,11 +447,11 @@ def compare_overlay(ref_img, crop_xy, a, model_raw, tf=None) -> tuple[Image.Imag
     """Наложение модели на фото в крупном масштабе; вернуть картинку, отчёт и куски."""
     from scipy import ndimage
 
-    rf, _ = object_mask(ref_img, ref_tol(a), a.ref_mode)
+    rf, _ = object_mask(ref_img, ref_tol(a), a.ref_mode, a.ref_clean)
     s_ref = OVERLAY_H / (bbox(rf)[3] - bbox(rf)[1])
     big = ref_img.convert("RGB").resize((round(ref_img.width * s_ref), round(ref_img.height * s_ref)),
                                         Image.LANCZOS)
-    r_fill, r_raw = object_mask(big, ref_tol(a), a.ref_mode)
+    r_fill, r_raw = object_mask(big, ref_tol(a), a.ref_mode, a.ref_clean)
     r_box = bbox(r_fill)
     m_fill = ndimage.binary_fill_holes(model_raw)
     pts = read_points(a.points, crop_xy, s_ref, tf) if tf else []
@@ -563,6 +596,8 @@ def main(argv=None) -> int:
     ap.add_argument("--ref-mode", choices=["auto", "dark", "light"], default="auto",
                     help="как выделять предмет на фото: dark — тёмный на светлом фоне")
     ap.add_argument("--ref-tol", type=float, help="порог для фото (яркость 0–255 в dark/light)")
+    ap.add_argument("--ref-clean", action="store_true",
+                    help="фото «в деле»: тень на стене и тонкие полосы за край кадра (щель, провод) — не предмет")
     ap.add_argument("--ref-holes", action="store_true",
                     help="искать вырезы на фото (только если сквозь них виден фон)")
     ap.add_argument("--ref-trace", type=Path,
@@ -601,7 +636,7 @@ def main(argv=None) -> int:
     if a.ref_crop:
         box = tuple(int(v) for v in a.ref_crop.split(","))
         ref, crop_xy = ref.crop(box), box[:2]
-    ref_fill = silhouette(ref, ref_tol(a), a.ref_mode)
+    ref_fill = silhouette(ref, ref_tol(a), a.ref_mode, a.ref_clean)
     report = {"фото": profile(ref_fill)}
     panels, extra = [panel(ref, ref_fill, "фото")], []
 

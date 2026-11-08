@@ -4,3 +4,5 @@ shapely>=2
 trimesh
 pillow
 matplotlib
+scikit-image
+networkx
