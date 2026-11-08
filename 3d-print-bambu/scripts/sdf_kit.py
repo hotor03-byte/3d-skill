@@ -376,3 +376,134 @@ def carved(profile_xz: Sequence[Sequence[float]], width_x: Sequence[float], widt
     lo = np.array([poly[:, 0].min(), y0 - wmax, poly[:, 1].min()])
     hi = np.array([poly[:, 0].max(), y0 + wmax, poly[:, 1].max()])
     return f, lo, hi
+
+
+# ---------------------------------------------------------------- шерсть: ленты, клубок, узел (пудель v6–v7)
+def band(a, b, r1: float, r2: float, nrm, flat: float) -> Prim:
+    """Лента-прядь: капсула a–b, сплющенная вдоль нормали поверхности nrm (толщина = flat · ширина).
+
+    Шерсть скульптуры — широкие плоские пряди с глубокими бороздами, а не круглые трубки (трубки дают
+    «верёвки» и «радугу», пудель v5). capsule(ry) сплющивает только по Y — для лент на любой стороне не годится.
+    """
+    a = np.asarray(a, float)
+    b = np.asarray(b, float)
+    n = np.asarray(nrm, float)
+    n = n / np.linalg.norm(n)
+    s = 1.0 / flat - 1.0
+    ba = b - a
+    ba = ba + s * float(ba @ n) * n
+    l2 = max(float(ba @ ba), 1e-12)
+
+    def f(X, Y, Z):
+        px, py, pz = X - a[0], Y - a[1], Z - a[2]
+        pn = (px * n[0] + py * n[1] + pz * n[2]) * s
+        px, py, pz = px + pn * n[0], py + pn * n[1], pz + pn * n[2]
+        t = np.clip((px * ba[0] + py * ba[1] + pz * ba[2]) / l2, 0, 1)
+        dx, dy, dz = px - ba[0] * t, py - ba[1] * t, pz - ba[2] * t
+        return (np.sqrt(dx * dx + dy * dy + dz * dz) - (r1 + (r2 - r1) * t)) * flat
+
+    m = max(r1, r2)
+    return f, np.minimum(a, b) - m, np.maximum(a, b) + m
+
+
+def band_path(F: Field, pts, nrms, widths, flat: float, k: float = 0.2) -> None:
+    """Лента по точкам: в каждой точке своя нормаль поверхности и полуширина."""
+    for j in range(len(pts) - 1):
+        F.add(band(pts[j], pts[j + 1], widths[j], widths[j + 1], np.asarray(nrms[j]) + nrms[j + 1], flat), k)
+
+
+def cut_groove(F: Field, pts, nrms, r: float = 0.6, below: float = 0.35, k: float = 0.15) -> None:
+    """Борозда между прядями: трубка радиуса r, дно на below мм ниже точек pts (они лежат на основе).
+    Три ступени наружу — борозда всегда выходит на поверхность: иначе под широкой лентой остаётся пустота."""
+    for j in range(len(pts) - 1):
+        for lift in (0.0, 1.1, 2.2):
+            a = np.asarray(pts[j]) + np.asarray(nrms[j]) * (r - below + lift)
+            b = np.asarray(pts[j + 1]) + np.asarray(nrms[j + 1]) * (r - below + lift)
+            F.sub(capsule(a, b, r, r), k)
+
+
+def yarn_ball(F: Field, c, axis, L: float, W: float, H: float, n_bands: int, seed: int, pole_tilt: float = 55.0,
+              twist: float = 0.7, prot: float = 1.5, flat: float = 0.6, gap: float = 0.8) -> None:
+    """Помпон-«клубок пряжи» (хвост пуделя): ядро + n_bands широких плоских лент-меридианов с подкруткой.
+
+    Между лентами щель (gap — доля шага, занятая лентой) и борозда до ядра глубиной prot (≥ 1,5 мм — фактура
+    видна на чёрном пластике). Ось полюсов наклонена к оси помпона на pole_tilt°, полюса прикрыты «узлом» из
+    двух коротких поперечных лент. Ленты шириной с шаг сливаются в гладкую «тыкву» (пудель v6, первые пробы).
+    """
+    rng = np.random.default_rng(seed)
+    c = np.asarray(c, float)
+    u, e1, e2 = frame(axis)
+    radii = np.array([L, W, H])
+    R = np.stack([u, e1, e2])
+
+    def surf(s):
+        p = c + (s * radii) @ R
+        nl = (s / radii) @ R
+        return p, nl / np.linalg.norm(nl)
+
+    F.add(ellipsoid(c, (L - prot, W - prot, H - prot), axis), 0.5)
+    phi = rng.uniform(0, 2 * math.pi)
+    tl = math.radians(pole_tilt)
+    q = np.array([math.cos(tl), math.sin(tl) * math.cos(phi), math.sin(tl) * math.sin(phi)])
+    a0 = np.cross(q, [0.3, 0.5, 0.8])
+    a0 /= np.linalg.norm(a0)
+    b0 = np.cross(q, a0)
+    w0 = gap * math.pi * float(np.mean(radii)) / n_bands
+    lat = np.linspace(-1.35, 1.35, 15)
+
+    def meridian(ph, shrink=1.0):
+        pts, nrms = [], []
+        for th in lat * shrink:
+            ang = ph + twist * th
+            p, nl = surf(math.sin(th) * q + math.cos(th) * (math.cos(ang) * a0 + math.sin(ang) * b0))
+            pts.append(p)
+            nrms.append(nl)
+        return pts, nrms
+
+    for i in range(n_bands):
+        pts, nrms = meridian(2 * math.pi * i / n_bands + rng.uniform(-0.08, 0.08))
+        wd = [max(0.9, w0 * math.cos(th) ** 0.8) for th in lat]
+        band_path(F, [p - nl * (wd[j] * flat) for j, (p, nl) in enumerate(zip(pts, nrms))], nrms, wd, flat)
+    for i in range(n_bands):
+        pts, nrms = meridian(2 * math.pi * (i + 0.5) / n_bands, shrink=0.93)
+        cut_groove(F, [p - nl * prot for p, nl in zip(pts, nrms)], nrms, r=0.75, below=0.1, k=0.25)
+    for sgn in (-1, 1):
+        for da in (0.3, 0.3 + math.pi / 2):
+            d = a0 * math.cos(da) + b0 * math.sin(da)
+            pts, nrms = [], []
+            for t in np.linspace(-0.6, 0.6, 7):
+                p, nl = surf(math.cos(t) * sgn * q + math.sin(t) * d)
+                pts.append(p - nl * (0.75 * w0 * flat - 0.25))
+                nrms.append(nl)
+            band_path(F, pts, nrms, [0.75 * w0] * len(pts), flat)
+
+
+def knot_ball(F: Field, c, axis, L: float, W: float, H: float, n_loops: int, seed: int, roll: float = 0.42,
+              tilt=(22.0, 38.0), k: float = 0.2) -> None:
+    """Помпон-«узел» на лапе (пудель, кадр 324): толстые валики-петли вокруг лапы, каждая наклонена
+    по-своему (знак чередуется) и перекрещивается с соседней — контур бугристый, щели между валиками глубокие.
+
+    roll — радиус валика в долях min(W, H). Толще 0,5 или k > 0,3 — валики сливаются и фактура пропадает.
+    """
+    rng = np.random.default_rng(seed)
+    c = np.asarray(c, float)
+    u, e1, e2 = frame(axis)
+    rr = roll * min(W, H)
+    F.add(ellipsoid(c, (L * 0.7, W * 0.62, H * 0.62), axis), 0.6)
+    for i, a in enumerate(np.linspace(-0.55, 0.55, n_loops)):
+        sh = math.sqrt(max(1 - a * a, 0.2))
+        ring_w, ring_h = W * sh - rr, H * sh - rr
+        tl = math.radians(rng.uniform(*tilt)) * (1 if i % 2 else -1)
+        ph = rng.uniform(0, 2 * math.pi)
+        d = math.cos(ph) * e1 + math.sin(ph) * e2
+        n = u * math.cos(tl) + np.cross(d, u) * math.sin(tl)
+        b2 = np.cross(n, d)
+        cen = c + u * a * L * 0.85
+        k_ph = rng.uniform(0, 2 * math.pi)
+        pts = []
+        for t in np.linspace(0, 2 * math.pi, 25):
+            v = math.cos(t) * d + math.sin(t) * b2
+            sc = 1.0 / math.sqrt(((v @ e1) / ring_w) ** 2 + ((v @ e2) / ring_h) ** 2 + 1e-9)
+            pts.append((cen + v * min(sc, max(ring_w, ring_h)), rr * (0.95 + 0.12 * math.sin(2 * t + k_ph))))
+        for (p0, r0), (p1, r1) in zip(pts[:-1], pts[1:]):
+            F.add(capsule(p0, p1, r0, r1), k)

@@ -40,8 +40,10 @@ def generate(img: str, spaces: list[str], seed: int, octree: int) -> str:
             t = time.time()
             token = os.environ.get("HF_TOKEN")
             client = Client(space, verbose=False, **({"token": token} if token else {}))
-            res = client.predict(None, handle_file(img), None, None, None, None, 30, 5.0, seed, octree, True,
-                                 8000, False, api_name="/shape_generation")
+            # по именам: у Hunyuan3D-2.1 нет поля caption, порядок полей другой (позиционно — «provide a caption»)
+            res = client.predict(image=handle_file(img), steps=30, guidance_scale=5.0, seed=seed,
+                                 octree_resolution=octree, check_box_rembg=True, num_chunks=8000,
+                                 randomize_seed=False, api_name="/shape_generation")
             path = res[0]
             if isinstance(path, dict):
                 path = path.get("value") or path.get("path")

@@ -1,7 +1,7 @@
 # Карта кода навыка 3d-print-bambu
 
-Обновлено: 2026-11-04. Навык — обвязка над `cad` (text-to-cad) и `img2threejs`: маршрут, принтер пользователя,
-проверки скриптами, отдача STL. Чужие навыки не правятся.
+Обновлено: 2026-11-08 (пудель v7: гибрид SDF + нейросеть, 97 тестов). Навык — обвязка над `cad` (text-to-cad) и
+`img2threejs`: маршрут, принтер пользователя, проверки скриптами, отдача STL. Чужие навыки не правятся.
 
 ## Как навыки работают в паре
 
@@ -9,15 +9,19 @@
 запрос «сделай/проверь/разложи модель»
         │
         ▼
-3d-print-bambu/SKILL.md ── маршрут ──► cad (build123d → STEP/STL)          ── механика, размеры, чертёж
-        │                         └──► img2threejs (Three.js) ─► threejs_to_stl.mjs ── органика по картинке
+3d-print-bambu/SKILL.md ── маршрут ──► cad (build123d → STEP/STL)             ── механика, размеры, чертёж
+        │                         ├──► image_to_mesh.py (Hunyuan3D-2)         ── фигурка по картинке
+        │                         ├──► sdf_kit.py (+ mesh_graft.py)           ── органика с размерами по видео:
+        │                         │      форма — SDF, фактура — кусок нейросетевой сетки (гибрид)
+        │                         └──► img2threejs ─► threejs_to_stl.mjs      ── запасной путь для фигурок
         ▼
-STL ─► check_fit.py ─► (снимок cadgen + самопроверка) ─► dfam-check ─► slice_check.py (Bambu Studio CLI)
+до модели:  sharp_frames.py (резкие кадры видео) ─► ref_zoom.py (сетка пикселей, обводки)
+STL ─► check_fit.py ─► (снимок cadgen) ─► dfam-check ─► slice_check.py (Bambu Studio CLI)
         │
+        ├─► compare_ref.py  ─► «фото | модель | наложение»: силуэт, вырезы, точки, ракурс, ИТОГ
+        ├─► detail_sheet.py ─► «крупный кадр | снимок модели» по деталям (морда, шерсть, лапы)
         ├─► plate_layout.py ─► STL по столам + план PNG + JSON
-        ├─► render_ref.py   ─► PNG «В сборе / Разнесено»
-        ├─► ref_zoom.py     ─► куски фото с сеткой пикселей + проверка своей обводки (до модели)
-        └─► compare_ref.py  ─► «фото | модель | наложение»: силуэт, вырезы, точки, ракурс, ИТОГ (после модели)
+        └─► render_ref.py   ─► PNG «В сборе / Разнесено»
         ▼
 отдача STL + цифры (время, граммы, ₽) + запись в Obsidian
 ```
@@ -26,20 +30,25 @@ STL ─► check_fit.py ─► (снимок cadgen + самопроверка) 
 
 | Файл | Строк | Зависимости | Назначение |
 | --- | --- | --- | --- |
-| `3d-print-bambu/SKILL.md` | ~100 | — | порядок работы (чек-лист), маршрут, команды, отдача |
-| `3d-print-bambu/reference/design-rules.md` | ~50 | — | стенки, нависания, зазоры PETG, текст, AMS, резка |
-| `3d-print-bambu/reference/pitfalls.md` | ~45 | — | ошибки cadgen, CLI Bambu Studio, раскладки, рендера |
-| `scripts/check_fit.py` | 254 | только stdlib | стол, угол, замкнутость, опора, масса при 100 % |
+| `3d-print-bambu/SKILL.md` | 285 | — | порядок работы (чек-лист), разбор референса (п. 12 — животные, шерсть, гибрид), маршрут, команды, отдача (фигурки — без веса/времени без запроса), правка навыка по этой карте |
+| `3d-print-bambu/reference/design-rules.md` | 41 | — | стенки, нависания, зазоры PETG, текст, AMS, резка |
+| `3d-print-bambu/reference/pitfalls.md` | ~135 | — | ошибки cadgen, CLI Bambu Studio, раскладки, рендера, органики по видео, шерсти и гибрида |
+| `scripts/check_fit.py` | 260 | только stdlib | стол, угол, замкнутость, опора, масса при 100 % |
 | `scripts/slice_check.py` | 295 | stdlib + Bambu Studio | нарезка без окна: время, граммы, поддержки, предупреждения |
 | `scripts/plate_layout.py` | 350 | numpy, scipy, shapely, trimesh, pillow | укладка STL по столам |
-| `scripts/render_ref.py` | ~260 | numpy, trimesh, matplotlib | референс сборки (z-buffer), `rotate`/`move` детали в сборку |
-| `scripts/compare_ref.py` | ~640 | numpy, scipy, pillow, trimesh | сравнение с фото: STL в ортопроекции, наложение, вырезы, точки, ракурс, итог |
-| `scripts/ref_zoom.py` | ~200 | pillow | куски фото ×k с сеткой в исходных пикселях, своя обводка поверх |
-| `examples/shell_from_photo.py` | ~400 | numpy, scipy, shapely, trimesh, manifold3d | образец оболочки по фото (маска) |
+| `scripts/render_ref.py` | 267 | numpy, trimesh, matplotlib | референс сборки (z-buffer), `rotate`/`move` детали в сборку |
+| `scripts/compare_ref.py` | 686 | numpy, scipy, pillow, trimesh | сравнение с фото: ортопроекция STL, наложение, вырезы, точки, ракурс, `--ref-clean`, итог |
+| `scripts/ref_zoom.py` | 223 | pillow | куски фото ×k с сеткой в исходных пикселях, своя обводка поверх |
+| `scripts/sharp_frames.py` | 131 | numpy, opencv | самые резкие кадры видео по краям предмета (в куске `--crop`), `--bright` для тёмного пластика |
+| `scripts/detail_sheet.py` | 87 | pillow | лист «крупный кадр \| снимок модели» по деталям |
+| `scripts/image_to_mesh.py` | 187 | gradio_client, trimesh, manifold3d | картинка → STL через Hunyuan3D-2 (Hugging Face), чистка, масштаб, подставка |
+| `scripts/sdf_kit.py` | 509 | numpy, scikit-image, trimesh | органика SDF: примитивы, поле с плавным слиянием, гравировка, лапа, вырезание силуэтов, шерсть |
+| `scripts/mesh_graft.py` | 122 | numpy, scipy, trimesh, scikit-image | вклейка куска нейросетевой сетки в поле SDF (гибрид) |
+| `examples/shell_from_photo.py` | 366 | numpy, scipy, shapely, trimesh, manifold3d | образец оболочки по фото (маска) |
 | `scripts/threejs_to_stl.mjs` | 135 | node, three, tsx | фабрика img2threejs → STL |
-| `scripts/requirements.txt` | 6 | — | пакеты для `uv run --with-requirements` |
+| `scripts/requirements.txt` | 9 | — | пакеты для `uv run --with-requirements` |
 | `package.json` | — | — | three, tsx для threejs_to_stl |
-| `tests/` | — | pytest | 63 теста, см. ниже |
+| `tests/` | — | pytest | 97 тестов, см. ниже |
 
 ## check_fit.py
 | Функция | Что делает |
@@ -107,6 +116,46 @@ STL ─► check_fit.py ─► (снимок cadgen + самопроверка) 
 пятая красная с подписью, ломаные из JSON поверх. Написан помощником fl-code (gpt-oss/qwen), исправлены сетка
 не от кратных координат, код 2 при ошибке рамки, `--closed`.
 
+## sharp_frames.py
+`edge_sharpness` (резкость по краям предмета, не по фону; с `--crop` — только в куске) → `rank` (лучшие кадры
+окна, медиана для отсечки) → `enhance` (увеличение с нерезкой маской; `--bright` — CLAHE + гамма) → `save`
+(`imencode().tofile`: OpenCV не пишет в путь с кириллицей).
+
+## detail_sheet.py
+`parse_row("Имя=кадр.jpg,модель.png")` → `build(rows)`: строки одинаковой высоты, подписи; только pillow.
+
+## image_to_mesh.py
+`generate` (пространства Hugging Face по очереди, параметры **по именам** — у Hunyuan3D-2.1 нет caption) →
+`clean` (склейка, самый крупный кусок, заделка дыр, упрощение) → `place` (Y-вверх → Z, лицом к −Y = вид картинки,
+масштаб по высоте) → `add_base` (подставка, manifold3d) → `finalize` (float32 + manifold — замкнута и после STL).
+
+## sdf_kit.py
+| Элемент | Что делает |
+| --- | --- |
+| `capsule`, `sphere`, `ellipsoid`, `frame`, `fluted`, `halfspace` | примитивы (f, lo, hi); `ry` — сплющить по Y; полуоси эллипсоида — вдоль оси, по Z, по Y |
+| `Field` (`add`, `sub`, `mesh`) | решётка SDF, считается только в рамке примитива; плавное объединение/вычитание `k`; `mesh` — marching cubes, ошибки: несколько кусков (с центрами), пустота внутри, касание края поля |
+| `catmull`, `tube` | сплайн по точкам и «трубка» переменного радиуса (туловище, хвост, шея) |
+| `surface_y`, `engrave_line` | наружная поверхность по Y (снаружи внутрь); бороздка заданной глубины по ней (рот, складки) |
+| `paw` | лапа-«тапочка»: пятка, подошва, пальцы веером |
+| `polygon_sdf_2d`, `carved` | «вырезание силуэтов»: профиль сбоку ∩ ширина сверху, рёбра скруглены (морда) |
+| `wool_ball` | старый помпон: ядро + пряди-капсулы (мало фактуры, пудель v5) |
+| `band`, `band_path` | лента-прядь: капсула, сплющенная по нормали поверхности; лента по точкам с нормалями |
+| `cut_groove` | борозда между прядями тремя ступенями наружу (без пустот под широкой лентой) |
+| `yarn_ball` | помпон-клубок: ядро + ленты-меридианы с подкруткой, борозды до ядра, «узел» на полюсах |
+| `knot_ball` | помпон-узел на лапе: косые валики-петли вокруг оси, бугристый контур |
+
+## mesh_graft.py
+| Элемент | Что делает |
+| --- | --- |
+| `similarity_2d`, `place_xz` | подобие XZ по двум парам точек; Y тем же масштабом, середина на 0; `grow` — сдвиг целей наружу под будущее ужатие |
+| `sdf_grid` | поле расстояний сетки: знак по заполненной вокселизации, величина у поверхности — KD-дерево по 1,5 млн точек |
+| `sharpen` | усиление рельефа полосой частот (мелкий шум не раздувается) |
+| `smooth_max` | плавное пересечение (край маски без полки) |
+| `grid_sampler`, `polygon_mask_px` | трилинейная выборка решётки; маска-многоугольник в пикселях кадра |
+
+Образец: `Documents/3D/Вешалка/src/nn_hair.py` — точки самого кока, ужатие 1 мм, усиление 3,0, зеркало стороны,
+растяжка ушей, маска по кадру 206.
+
 ## threejs_to_stl.mjs
 `parseArgs` → `pickFactory` (default или `create*`) → `collectTriangles` (мировые координаты, InstancedMesh) →
 `normalize` (Y-вверх → Z, масштаб `--height-mm`, на стол, по центру) → `writeBinaryStl`.
@@ -117,15 +166,17 @@ STL ─► check_fit.py ─► (снимок cadgen + самопроверка) 
 | `test_check_fit.py` | 13 | куб двоичный/текст, угол, высота, дыра, вывернутые нормали, опора, мусор, JSON, переменные, стол с пустым углом |
 | `test_slice_check.py` | 10 | цепочка inherits, свои пресеты важнее, подсказки, зацикливание, замены, граммы, разбор, нет слайсера, **настоящая нарезка** (если есть Bambu Studio) |
 | `test_plate_layout.py` | 6 | один стол с зазором, два стола, свободный угол, «не влезает», диагональ `--step 15`, ошибки ввода |
-| `test_render_ref.py` | 7 | z-buffer прячет дальнюю деталь, разнос, PNG, spec, нет файла, крышка в сборку (`rotate`/`move`), поворот вокруг центра |
-| `test_compare_ref.py` | 3 | одинаковая форма → разница ≈ 0; модель 1 : 1 против фото 0,8 : 1 → замечена; тёмный предмет со стрелкой и вырезом |
-| `test_compare_ref_overlay.py` | 14 | оси вида, STL с окном, совпадение и сдвиг выреза, точки, подгонка, трещина у края, наклон 4° по точкам, скруглённый угол выреза замечен, обводка `--ref-trace`, несимметричное фото, подбор ракурса 30° |
+| `test_render_ref.py` | 8 | z-buffer прячет дальнюю деталь, разнос, PNG, spec, нет файла, крышка в сборку (`rotate`/`move`), поворот вокруг центра |
+| `test_compare_ref.py` | 4 | одинаковая форма → разница ≈ 0; модель 1 : 1 против фото 0,8 : 1; тёмный предмет со стрелкой и вырезом; `--ref-clean` |
+| `test_compare_ref_overlay.py` | 17 | оси вида, STL с окном, вырезы, точки, подгонка, трещина у края, наклон по точкам, скруглённый угол, обводка, несимметричное фото, ракурс |
 | `test_ref_zoom.py` | 9 | рамка, обрезка, сетка на кратных координатах, обводка (открытая/замкнутая), файлы, код 2 |
+| `test_sdf_kit.py` | 21 | плавное слияние, кусок отдельно, край поля, surface_y над щелью, гравировка, помпон, лапа, пустота от выреза, carved, лента сплющена по нормали, клубок с бороздами ≥ 1 мм, узел бугристый, борозда без пустоты |
+| `test_mesh_graft.py` | 7 | подобие по 2 точкам, Y по масштабу и в центре, `grow`, поле сферы ±0,2 мм, усиление углубляет ложбину и не трогает плоскость, smooth_max, знак маски |
 | `test_threejs_to_stl.py` | 1 | Y-вверх → Z, масштаб, замкнутость (если есть node и npm-пакеты) |
 
 Запуск (Windows, из корня репозитория):
 ```bash
-uv run --no-project --python 3.13 --with-requirements 3d-print-bambu/scripts/requirements.txt --with pytest python -m pytest --basetemp=.pytest_tmp
+uv run --no-project --python 3.13 --with-requirements 3d-print-bambu/scripts/requirements.txt --with pytest --with rtree python -m pytest --basetemp=<папка во временных>
 ```
 
 ## Константы, которые стоит знать
@@ -136,3 +187,7 @@ uv run --no-project --python 3.13 --with-requirements 3d-print-bambu/scripts/req
 | plate_layout | `RES`, `EDGE_MARGIN` | 0,5 мм, 3 мм | точность растра; итог перепроверяется геометрией |
 | slice_check | `SLICE_TIMEOUT_S` | 900 с | крупный стол режется 1–2 мин |
 | render_ref | `EXPLODE_SHARE` | 0,35 | шаг разноса от габарита |
+| sdf_kit | шаг `Field` | 0,25 мм | бороздка от 0,6 мм видна и печатается соплом 0,4 |
+| sdf_kit | `cut_groove` ступени | 0 / 1,1 / 2,2 мм | борозда всегда выходит на поверхность |
+| mesh_graft | `sharpen` σ, amount, fine | 0,9 мм, 3,0, 0,3 мм | рельеф ×4 в полосе прядей, шум не растёт |
+| mesh_graft | ужатие `grow` (в проекте) | 1,0 мм | Hunyuan3D раздувает контур на 1–1,5 мм |

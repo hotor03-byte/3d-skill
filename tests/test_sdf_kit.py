@@ -187,3 +187,44 @@ def test_enhance_bright_lifts_dark_detail():
     plain, bright = sf.enhance(img, 2), sf.enhance(img, 2, bright=True)
     contrast = lambda im: float(im[35:45, 35:45].mean() - im[2:10, 2:10].mean())
     assert contrast(bright) > 2 * contrast(plain)
+
+
+# ---------------------------------------------------------------- шерсть: ленты, клубок, узел
+def test_band_is_flattened_along_given_normal():
+    f, lo, hi = sk.band((0, 0, 0), (10, 0, 0), 2.0, 2.0, (0, 0, 1), flat=0.5)
+    pt = lambda x, y, z: float(f(np.array(x, float), np.array(y, float), np.array(z, float)))
+    assert pt(5, 1.9, 0) < 0                  # поперёк нормали — полная ширина 2
+    assert pt(5, 0, 1.9) > 0                  # вдоль нормали — сплющена до 1
+    assert pt(5, 0, 0.9) < 0
+
+
+def test_yarn_ball_has_deep_grooves_not_smooth_pumpkin():
+    F = sk.Field((-12, -12, -12), (12, 12, 12), 0.3)
+    sk.yarn_ball(F, (0, 0, 0), (1, 0, 0), 8, 8, 8, 9, seed=5, prot=1.5)
+    m = F.mesh()
+    assert m.is_watertight
+    r = np.linalg.norm(m.vertices, axis=1)
+    assert r.max() <= 8.6
+    assert np.percentile(r, 5) < 8 - 1.0      # борозды до ядра: поверхность местами глубже 1 мм
+
+
+def test_knot_ball_is_one_lumpy_piece():
+    F = sk.Field((-20, -12, -12), (20, 12, 12), 0.3)
+    F.add(sk.capsule((-15, 0, 0), (15, 0, 0), 2.5, 2.5), 1.0)              # лапа насквозь
+    sk.knot_ball(F, (0, 0, 0), (1, 0, 0), 9, 7, 7, 5, seed=11)
+    m = F.mesh()
+    assert m.is_watertight
+    sec = m.vertices[np.abs(m.vertices[:, 0]) < 6]
+    rr = np.hypot(sec[:, 1], sec[:, 2])
+    assert rr.max() - np.percentile(rr, 50) > 0.8                           # бугристый контур, не гладкий
+
+
+def test_cut_groove_never_leaves_inner_void():
+    F = sk.Field((-10, -10, -6), (10, 10, 8), 0.25)
+    F.add(sk.ellipsoid((0, 0, 0), (8, 4, 8)), 0)          # полуоси: вдоль оси X, по Z, по Y
+    pts = [np.array([x, 0.0, 4.0]) for x in np.linspace(-5, 5, 6)]
+    nrms = [np.array([0.0, 0.0, 1.0])] * 6
+    sk.band_path(F, pts, nrms, [2.5] * 6, 0.7)                             # широкая лента поверх
+    sk.cut_groove(F, [p + [0, 0, -1.5] for p in pts], nrms, r=0.6, below=0.3)
+    m = F.mesh()                                                           # пустота -> RuntimeError
+    assert m.is_watertight
