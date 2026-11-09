@@ -1,6 +1,6 @@
 # Карта кода навыка 3d-print-bambu
 
-Обновлено: 2026-11-08 (пудель v7: гибрид SDF + нейросеть, 97 тестов). Навык — обвязка над `cad` (text-to-cad) и
+Обновлено: 2026-11-09 (приёмы sand3d: bd_kit, поиск примеров, правила скрипта; `--mesh`; 123 теста). Навык — обвязка над `cad` (text-to-cad) и
 `img2threejs`: маршрут, принтер пользователя, проверки скриптами, отдача STL. Чужие навыки не правятся.
 
 ## Как навыки работают в паре
@@ -10,7 +10,9 @@
         │
         ▼
 3d-print-bambu/SKILL.md ── маршрут ──► cad (build123d → STEP/STL)             ── механика, размеры, чертёж
-        │                         ├──► image_to_mesh.py (Hunyuan3D-2)         ── фигурка по картинке
+        │                         │      план — sand3d_examples.py, гладкие тела — bd_kit.py,
+        │                         │      как писать — reference/model-code-rules.md
+        │                         ├──► image_to_mesh.py (Hunyuan3D-2 / --mesh) ── фигурка по картинке или сетка Rodin/Meshy
         │                         ├──► sdf_kit.py (+ mesh_graft.py)           ── органика с размерами по видео:
         │                         │      форма — SDF, фактура — кусок нейросетевой сетки (гибрид)
         │                         └──► img2threejs ─► threejs_to_stl.mjs      ── запасной путь для фигурок
@@ -30,9 +32,10 @@ STL ─► check_fit.py ─► (снимок cadgen) ─► dfam-check ─► sl
 
 | Файл | Строк | Зависимости | Назначение |
 | --- | --- | --- | --- |
-| `3d-print-bambu/SKILL.md` | 285 | — | порядок работы (чек-лист), разбор референса (п. 12 — животные, шерсть, гибрид), маршрут, команды, отдача (фигурки — без веса/времени без запроса), правка навыка по этой карте |
+| `3d-print-bambu/SKILL.md` | 296 | — | порядок работы (чек-лист), разбор референса (п. 12 — животные, шерсть, гибрид), маршрут, команды, отдача (фигурки — без веса/времени без запроса), правка навыка по этой карте |
 | `3d-print-bambu/reference/design-rules.md` | 41 | — | стенки, нависания, зазоры PETG, текст, AMS, резка |
-| `3d-print-bambu/reference/pitfalls.md` | ~135 | — | ошибки cadgen, CLI Bambu Studio, раскладки, рендера, органики по видео, шерсти и гибрида |
+| `3d-print-bambu/reference/model-code-rules.md` | 66 | — | как писать скрипт build123d (8 правил sand3d): оглавление, деталь — функция, размер один раз, сетки/зеркала, словарь sand3d → build123d |
+| `3d-print-bambu/reference/pitfalls.md` | 148 | — | ошибки cadgen, CLI Bambu Studio, раскладки, рендера, органики по видео, шерсти и гибрида |
 | `scripts/check_fit.py` | 260 | только stdlib | стол, угол, замкнутость, опора, масса при 100 % |
 | `scripts/slice_check.py` | 295 | stdlib + Bambu Studio | нарезка без окна: время, граммы, поддержки, предупреждения |
 | `scripts/plate_layout.py` | 350 | numpy, scipy, shapely, trimesh, pillow | укладка STL по столам |
@@ -41,14 +44,16 @@ STL ─► check_fit.py ─► (снимок cadgen) ─► dfam-check ─► sl
 | `scripts/ref_zoom.py` | 223 | pillow | куски фото ×k с сеткой в исходных пикселях, своя обводка поверх |
 | `scripts/sharp_frames.py` | 131 | numpy, opencv | самые резкие кадры видео по краям предмета (в куске `--crop`), `--bright` для тёмного пластика |
 | `scripts/detail_sheet.py` | 87 | pillow | лист «крупный кадр \| снимок модели» по деталям |
-| `scripts/image_to_mesh.py` | 187 | gradio_client, trimesh, manifold3d | картинка → STL через Hunyuan3D-2 (Hugging Face), чистка, масштаб, подставка |
+| `scripts/image_to_mesh.py` | 224 | gradio_client, trimesh, manifold3d | картинка → STL через Hunyuan3D-2 (Hugging Face) или готовая сетка `--mesh`; чистка, масштаб, подставка |
+| `scripts/bd_kit.py` | 119 | numpy, build123d | сечения-суперэллипсы, loft по сечениям, тело по трём видам |
+| `scripts/sand3d_examples.py` | 147 | duckdb | поиск программ похожих предметов в датасетах sand3d (Hugging Face), запись .py и картинок |
 | `scripts/sdf_kit.py` | 509 | numpy, scikit-image, trimesh | органика SDF: примитивы, поле с плавным слиянием, гравировка, лапа, вырезание силуэтов, шерсть |
 | `scripts/mesh_graft.py` | 122 | numpy, scipy, trimesh, scikit-image | вклейка куска нейросетевой сетки в поле SDF (гибрид) |
 | `examples/shell_from_photo.py` | 366 | numpy, scipy, shapely, trimesh, manifold3d | образец оболочки по фото (маска) |
 | `scripts/threejs_to_stl.mjs` | 135 | node, three, tsx | фабрика img2threejs → STL |
 | `scripts/requirements.txt` | 9 | — | пакеты для `uv run --with-requirements` |
 | `package.json` | — | — | three, tsx для threejs_to_stl |
-| `tests/` | — | pytest | 97 тестов, см. ниже |
+| `tests/` | — | pytest | 123 теста, см. ниже |
 
 ## check_fit.py
 | Функция | Что делает |
@@ -125,9 +130,10 @@ STL ─► check_fit.py ─► (снимок cadgen) ─► dfam-check ─► sl
 `parse_row("Имя=кадр.jpg,модель.png")` → `build(rows)`: строки одинаковой высоты, подписи; только pillow.
 
 ## image_to_mesh.py
-`generate` (пространства Hugging Face по очереди, параметры **по именам** — у Hunyuan3D-2.1 нет caption) →
+`generate` (пространства Hugging Face по очереди, параметры **по именам** — у Hunyuan3D-2.1 нет caption) или
+`--mesh` (готовая сетка, `up_axis`: GLB/OBJ — Y-вверх, STL/3MF/PLY — Z-вверх, `--up` вручную) →
 `clean` (склейка, самый крупный кусок, заделка дыр, упрощение) → `place` (Y-вверх → Z, лицом к −Y = вид картинки,
-масштаб по высоте) → `add_base` (подставка, manifold3d) → `finalize` (float32 + manifold — замкнута и после STL).
+масштаб по высоте; `up="z"` — без поворота) → `add_base` (подставка, manifold3d) → `finalize` (float32 + manifold — замкнута и после STL).
 
 ## sdf_kit.py
 | Элемент | Что делает |
@@ -153,6 +159,24 @@ STL ─► check_fit.py ─► (снимок cadgen) ─► dfam-check ─► sl
 | `smooth_max` | плавное пересечение (край маски без полки) |
 | `grid_sampler`, `polygon_mask_px` | трилинейная выборка решётки; маска-многоугольник в пикселях кадра |
 
+## bd_kit.py
+| Элемент | Что делает |
+| --- | --- |
+| `superellipse_pts(w, d, n, taper, count)` | контур (count, 2): n 2 — эллипс, 4 — скруглённый квадрат; taper сужает +Y |
+| `station(z, w, d, x, y, n, taper)` | сечение (count, 3) на высоте z со сдвигом |
+| `loft_stations(*stations, ruled)` | тело через сечения; z строго растут; гладкий loft выгибается за сечения (ваза 80 → 87,4 мм) |
+| `body_stations`, `loft_body(plan, top, bottom, n, step)` | тело вдоль Y по трём видам: план (y, ширина), верх и низ сбоку (y, z); `np.interp` |
+| `_wire`, `_loft` | Spline periodic / Polyline → Wire; вывернутое тело (объём < 0) — сечения в обратном порядке |
+
+## sand3d_examples.py
+| Элемент | Что делает |
+| --- | --- |
+| `DATASETS`, `source(dataset, split)` | `hf://datasets/Sandflow/sand3d-<objaverse\|cad>/data/<…>/<split>-*.parquet` |
+| `build_query` | SQL: слова и категория — только параметрами `?`; порядок — совпадение по `entry`, f_score ↓, длина программы ↑ |
+| `search`, `families`, `fetch_renders` | запросы DuckDB (удалённо, только нужные колонки; картинки — отдельным запросом по id) |
+| `save` | `<№>_<entry>.py` с шапкой (датасет, id, f_score, CC BY 4.0) и `.png` |
+| `main` | коды 0 / 1 (ничего) / 2 (датасет недоступен); проверено 09.11: 4 миски за 29 с |
+
 Образец: `Documents/3D/Вешалка/src/nn_hair.py` — точки самого кока, ужатие 1 мм, усиление 3,0, зеркало стороны,
 растяжка ушей, маска по кадру 206.
 
@@ -172,12 +196,16 @@ STL ─► check_fit.py ─► (снимок cadgen) ─► dfam-check ─► sl
 | `test_ref_zoom.py` | 9 | рамка, обрезка, сетка на кратных координатах, обводка (открытая/замкнутая), файлы, код 2 |
 | `test_sdf_kit.py` | 21 | плавное слияние, кусок отдельно, край поля, surface_y над щелью, гравировка, помпон, лапа, пустота от выреза, carved, лента сплющена по нормали, клубок с бороздами ≥ 1 мм, узел бугристый, борозда без пустоты |
 | `test_mesh_graft.py` | 7 | подобие по 2 точкам, Y по масштабу и в центре, `grow`, поле сферы ±0,2 мм, усиление углубляет ложбину и не трогает плоскость, smooth_max, знак маски |
+| `test_image_to_mesh.py` | 5 | `up_axis` по расширению, GLB Y-вверх → Z и масштаб, STL Z-вверх с подставкой, нет файла / два источника, плоская сетка |
+| `test_bd_kit.py` | 15 | суперэллипс (эллипс, площадь, n=10, taper, ошибки), сечение, цилиндр и конус по объёму, строгий рост z, тело по видам, выпуклость, ruled, виды без перекрытия |
+| `test_sand3d_examples.py` | 6 | пути датасетов, порядок выдачи, f_score/категория/любое слово, слова только параметрами, файлы и картинка, коды main |
 | `test_threejs_to_stl.py` | 1 | Y-вверх → Z, масштаб, замкнутость (если есть node и npm-пакеты) |
 
 Запуск (Windows, из корня репозитория):
 ```bash
-uv run --no-project --python 3.13 --with-requirements 3d-print-bambu/scripts/requirements.txt --with pytest --with rtree python -m pytest --basetemp=<папка во временных>
+uv run --no-project --python 3.13 --with-requirements 3d-print-bambu/scripts/requirements.txt --with pytest --with rtree --with build123d --with duckdb python -m pytest --basetemp=<папка во временных>
 ```
+Без `build123d` / `duckdb` их тесты пропускаются (importorskip).
 
 ## Константы, которые стоит знать
 | Где | Константа | Значение | Почему |

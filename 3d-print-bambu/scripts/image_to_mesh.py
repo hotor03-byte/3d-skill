@@ -7,6 +7,8 @@
 Запуск (зависимости uv ставит сам):
     uv run --no-project --python 3.13 "$S/image_to_mesh.py" --img ref.jpg --out STL/фигурка.stl --height-mm 120
         [--base-mm 3] [--seed 1234] [--octree 384] [--faces 200000] [--keep-glb tmp/raw.glb]
+    Готовая сетка другого сервиса (Hyper3D Rodin, Meshy, Tripo — скачана в браузере) вместо генерации:
+    uv run ... image_to_mesh.py --mesh raw.glb --out STL/фигурка.stl --height-mm 120 [--up auto|y|z]
 
 Что делает: фон убирает сам сервис; сетка Y-вверх → Z-вверх, лицом к −Y (вид «спереди» = как на картинке);
 склейка вершин, только самый крупный кусок (мелкий мусор — прочь), заделка дыр, упрощение до --faces граней,
@@ -75,11 +77,23 @@ def clean(mesh, faces: int):
     return main, len(parts) - 1
 
 
-def place(mesh, height: float):
-    """Z-вверх, лицом к −Y, масштаб по высоте, на стол и по центру."""
+def up_axis(path: str, up: str) -> str:
+    """Ось «вверх» входной сетки: glTF/GLB/OBJ по стандарту Y-вверх, STL/3MF — Z-вверх (auto)."""
+    if up in ("y", "z"):
+        return up
+    if up != "auto":
+        raise ValueError(f"--up: auto, y или z, а не {up!r}")
+    return "z" if os.path.splitext(path)[1].lower() in (".stl", ".3mf", ".ply") else "y"
+
+
+def place(mesh, height: float, up: str = "y"):
+    """Z-вверх, лицом к −Y, масштаб по высоте, на стол и по центру. up="y" — сетка Y-вверх (glTF)."""
     import trimesh
 
-    mesh.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+    if up == "y":
+        mesh.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+    if mesh.extents[2] < 1e-6:
+        raise ValueError("сетка плоская по высоте: другой --up или другой вариант сетки")
     mesh.apply_scale(height / mesh.extents[2])
     lo, hi = mesh.bounds
     mesh.apply_translation([-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]])
@@ -142,7 +156,11 @@ def main(argv=None) -> int:
             # консоль Windows по умолчанию cp1251: «×», «³» роняли скрипт ПОСЛЕ записи STL (код 1)
             stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--img", required=True, help="картинка: один персонаж, лучше на однотонном фоне, целиком")
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--img", help="картинка: один персонаж, лучше на однотонном фоне, целиком")
+    src.add_argument("--mesh", help="готовая сетка (GLB/OBJ/STL) другого сервиса: без генерации, только обработка")
+    ap.add_argument("--up", default="auto", choices=("auto", "y", "z"),
+                    help="ось «вверх» в --mesh: auto — GLB/OBJ Y, STL Z")
     ap.add_argument("--out", required=True, help="итоговый STL")
     ap.add_argument("--height-mm", type=float, required=True)
     ap.add_argument("--base-mm", type=float, default=0.0, help="толщина круглой подставки (0 — не добавлять)")
@@ -155,16 +173,35 @@ def main(argv=None) -> int:
 
     import trimesh
 
+    if a.mesh:
+        if not os.path.isfile(a.mesh):
+            print(f"нет файла сетки: {a.mesh}", file=sys.stderr)
+            return 1
+        glb, up = a.mesh, up_axis(a.mesh, a.up)
+    else:
+        try:
+            glb = generate(a.img, [s for s in a.space.split(",") if s], a.seed, a.octree)
+        except RuntimeError as e:
+            print(e, file=sys.stderr)
+            return 1
+        up = "y"
+        if a.keep_glb:
+            os.makedirs(os.path.dirname(os.path.abspath(a.keep_glb)), exist_ok=True)
+            shutil.copy(glb, a.keep_glb)
     try:
-        glb = generate(a.img, [s for s in a.space.split(",") if s], a.seed, a.octree)
-    except RuntimeError as e:
+        raw = trimesh.load(glb, force="mesh")
+    except Exception as e:  # noqa: BLE001 — чужой файл: формат, пустая сцена
+        print(f"сетка не читается: {glb}: {e}", file=sys.stderr)
+        return 1
+    if len(raw.faces) == 0:
+        print(f"в файле нет треугольников: {glb}", file=sys.stderr)
+        return 1
+    mesh, dropped = clean(raw, a.faces)
+    try:
+        mesh = place(mesh, a.height_mm, up)
+    except ValueError as e:
         print(e, file=sys.stderr)
         return 1
-    if a.keep_glb:
-        os.makedirs(os.path.dirname(os.path.abspath(a.keep_glb)), exist_ok=True)
-        shutil.copy(glb, a.keep_glb)
-    mesh, dropped = clean(trimesh.load(glb, force="mesh"), a.faces)
-    mesh = place(mesh, a.height_mm)
     if a.base_mm > 0:
         mesh = add_base(mesh, a.base_mm, a.height_mm)
     mesh = finalize(mesh)
