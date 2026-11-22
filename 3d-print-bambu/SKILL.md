@@ -290,6 +290,8 @@ enable_support=1`) — масса и время в отчёт тогда с по
 
 ## Справки (читать по необходимости)
 
+- Для миниатюр около 40 мм из PLA на A1 с соплом 0,2 мм читать [reference/miniatures-a1-02-pla.md](reference/miniatures-a1-02-pla.md): качество, прочность, поддержки, охлаждение; стартовые значения требуют пробной печати.
+
 - [reference/design-rules.md](reference/design-rules.md) — стенки, нависания, зазоры, отверстия, текст, мультицвет, резка
 - [reference/model-code-rules.md](reference/model-code-rules.md) — как писать скрипт модели: оглавление, деталь —
   функция, размер один раз, сетки и зеркала, словарь sand3d → build123d
