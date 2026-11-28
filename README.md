@@ -11,6 +11,11 @@ Claude строит модели кодом (build123d) или по картин
 | `cad`, `dfam-check`, `bambu-labs`, `gcode`, `engineering-drawing`, `dxf`, `step-parts` и др. | [text-to-cad](https://github.com/earthtojake/text-to-cad) | модели скриптами build123d → STEP/STL; проверка печатаемости; открыть в Bambu Studio |
 | `img2threejs` | [img2threejs](https://github.com/img2threejs/img2threejs) | модель по картинке кодом Three.js (фигурки, органика) |
 
+## Память и история 3D-навыка
+
+Курируемый снимок ClaudeMemory — инструкции, проекты, настройки Bambu Lab A1, история инструментов и 3D-журнал:
+[docs/memory/README.md](docs/memory/README.md). Это документация, а не замена коду навыка.
+
 ## Почему это экономит лимиты
 * Один навык задаёт маршрут и правила — Claude не выбирает инструмент заново и не переспрашивает принтер.
 * Проверки (`check_fit.py`, `dfam-check`) — скрипты: их вывод — пара строк вместо «посмотреть глазами» по
