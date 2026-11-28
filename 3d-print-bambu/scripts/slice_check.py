@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from xml.etree import ElementTree
 from pathlib import Path
 
 DEFAULT_PRINTER = "Bambu Lab A1 0.4 nozzle"
@@ -38,6 +39,7 @@ DEFAULT_FILAMENT = "Bambu PETG Basic @BBL A1"
 DEFAULT_BED = "Textured PEI Plate"
 SLICE_TIMEOUT_S = 900       # крупный стол режется до пары минут; 15 мин — заведомо зависание
 MAX_INHERIT_DEPTH = 12      # в системных пресетах цепочка 3–5 уровней; больше — ошибка в файлах
+SLICED_3MF = "sliced.gcode.3mf"
 KINDS = ("machine", "process", "filament")
 # Служебные предупреждения слайсера, не относящиеся к модели (таймлапс без камеры-«традиционного» режима).
 IGNORED_WARNINGS = {"not_support_traditional_timelapse"}
@@ -140,48 +142,84 @@ def parse_gcode_header(text: str) -> dict:
     return out
 
 
-def parse_slice_info(xml: str) -> list[dict]:
-    """По столам из Metadata/slice_info.config: поддержки, вне стола, предупреждения."""
+def _plate_metadata(xml: str | bytes) -> list[tuple[str | None, dict]]:
     plates = []
-    for block in re.findall(r"<plate>(.*?)</plate>", xml, flags=re.S):
-        meta = dict(re.findall(r'<metadata key="([^"]+)" value="([^"]*)"', block))
-        plates.append({"support_used": meta.get("support_used") == "true",
-                       "outside": meta.get("outside") == "true",
-                       "warnings": re.findall(r'<warning msg="([^"]+)"', block)})
+    for plate in ElementTree.fromstring(xml).findall("plate"):
+        meta = {node.get("key"): node.get("value") for node in plate.findall("metadata")}
+        flags = {key: {"true": True, "false": False}.get(meta.get(key))
+                 for key in ("support_used", "outside")}
+        flags["warnings"] = [node.get("msg") for node in plate.findall("warning") if node.get("msg")]
+        plates.append((meta.get("index"), flags))
     return plates
 
 
-def summarize(workdir: Path, filament: dict, price_per_kg: float | None) -> dict:
+def parse_slice_info(xml: str) -> list[dict]:
+    """По столам из Metadata/slice_info.config: поддержки, вне стола, предупреждения."""
+    return [details for _, details in _plate_metadata(xml)]
+
+
+def summarize(workdir: Path, filament: dict, price_per_kg: float | None, process_code: int = 0) -> dict:
     """Сводка по результатам нарезки в папке workdir."""
     result_file = workdir / "result.json"
     if not result_file.is_file():
-        raise SliceError("слайсер не записал result.json — смотрите вывод Bambu Studio выше", code=1)
-    res = json.loads(result_file.read_text(encoding="utf-8"))
-    info: list[dict] = []
-    for f in workdir.glob("*.3mf"):
-        with zipfile.ZipFile(f) as z:
-            if "Metadata/slice_info.config" in z.namelist():
-                info = parse_slice_info(z.read("Metadata/slice_info.config").decode("utf-8", "replace"))
+        raise SliceError("слайсер не записал result.json", code=1)
+    try:
+        res = json.loads(result_file.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as e:
+        raise SliceError(f"не удалось прочитать result.json: {e}", code=1) from None
+    if not isinstance(res, dict):
+        raise SliceError("неверный формат result.json", code=1)
+    return_code = res.get("return_code")
+    if type(return_code) is not int:
+        raise SliceError("result.json не содержит код нарезки", code=1)
+    if process_code and return_code == 0:
+        raise SliceError(f"Bambu Studio завершился с кодом {process_code}, хотя result.json сообщает об успехе", code=1)
+    result_plates = res.get("sliced_plates", [])
+    if not isinstance(result_plates, list) or any(not isinstance(plate, dict) for plate in result_plates):
+        raise SliceError("неверный список столов в result.json", code=1)
+    info = {}
+    if return_code == 0:
+        if not result_plates:
+            raise SliceError("result.json не содержит нарезанных столов", code=1)
+        if any(type(plate.get("id")) is not int or plate["id"] < 1 for plate in result_plates):
+            raise SliceError("result.json содержит стол без корректного id", code=1)
+        ids = {str(plate["id"]) for plate in result_plates}
+        try:
+            with zipfile.ZipFile(workdir / SLICED_3MF) as archive:
+                metadata = _plate_metadata(archive.read("Metadata/slice_info.config"))
+                files = {entry.filename for entry in archive.infolist() if entry.file_size > 0}
+                if any(f"Metadata/plate_{plate_id}.gcode" not in files for plate_id in ids):
+                    raise SliceError("3MF не содержит G-code для всех нарезанных столов", code=1)
+        except (OSError, KeyError, zipfile.BadZipFile, ElementTree.ParseError) as e:
+            raise SliceError(f"не удалось проверить поддержки и выход за стол в 3MF: {e}", code=1) from None
+        info = dict(metadata)
+        if len(info) != len(metadata) or len(ids) != len(result_plates) or ids != info.keys():
+            raise SliceError("столы в 3MF и result.json не совпадают", code=1)
+        if any(details[key] is None for details in info.values() for key in ("support_used", "outside")):
+            raise SliceError("3MF не подтверждает поддержки или выход за стол", code=1)
     plates = []
-    for i, p in enumerate(res.get("sliced_plates", [])):
+    for i, p in enumerate(result_plates, start=1):
+        plate_id = p.get("id", i)
         g = sum(x.get("total_used_g", 0.0) for x in p.get("filaments", []))
-        gcode = workdir / f"plate_{p.get('id', i + 1)}.gcode"
+        gcode = workdir / f"plate_{plate_id}.gcode"
         head = parse_gcode_header(gcode.read_text(encoding="utf-8", errors="replace")[:200_000]) \
             if gcode.is_file() else {}
         if g <= 0 and head.get("length_mm"):
             g = grams_from_length(head["length_mm"], filament)  # CLI иногда пишет 0 г — считаем по длине
-        extra = info[i] if i < len(info) else {}
+        extra = info.get(str(plate_id), {})
         raw_warnings = [p.get("warning_message", "")] + extra.get("warnings", [])
         warnings = list(dict.fromkeys(w for w in raw_warnings if w and w not in IGNORED_WARNINGS))
-        plates.append({"plate": p.get("id", i + 1), "time_s": round(p.get("total_predication", 0.0)),
+        plates.append({"plate": plate_id, "time_s": round(p.get("total_predication", 0.0)),
                        "grams": round(g, 1), "length_m": round(head.get("length_mm", 0.0) / 1000, 2),
                        "objects": [o.get("name") for o in p.get("objects", [])],
-                       "support_used": extra.get("support_used", False),
-                       "outside": extra.get("outside", False),
+                       "support_used": extra.get("support_used"),
+                       "outside": extra.get("outside"),
                        "warnings": warnings})
     total_g = round(sum(p["grams"] for p in plates), 1)
-    return {"ok": res.get("return_code", -1) == 0 and not any(p["outside"] for p in plates),
-            "message": res.get("error_string", ""), "plates": plates,
+    outside = any(p["outside"] for p in plates)
+    return {"ok": return_code == 0 and not outside,
+            "message": "деталь вне стола" if outside else res.get("error_string", ""),
+            "plates": plates,
             "total_time_s": sum(p["time_s"] for p in plates), "total_grams": total_g,
             "cost": round(total_g * price_per_kg / 1000, 1) if price_per_kg else None,
             "infill": res.get("sparse_infill_density"), "wall_loops": res.get("wall_loops"),
@@ -233,11 +271,10 @@ def slice_files(stls: list[Path], printer: str, process: str, filament: str, bed
     try:
         for kind in KINDS:
             (workdir / f"{kind}.json").write_text(json.dumps(presets[kind], ensure_ascii=False), encoding="utf-8")
-        out3mf = "sliced.gcode.3mf"
         cmd = [str(exe), "--arrange", "1", "--curr-bed-type", bed,
                "--load-settings", f"{workdir / 'machine.json'};{workdir / 'process.json'}",
                "--load-filaments", str(workdir / "filament.json"),
-               "--slice", "0", "--outputdir", str(workdir), "--export-3mf", out3mf]
+               "--slice", "0", "--outputdir", str(workdir), "--export-3mf", SLICED_3MF]
         if orient:
             cmd[1:1] = ["--orient", "1"]
         cmd += [str(p.resolve()) for p in stls]
@@ -246,14 +283,19 @@ def slice_files(stls: list[Path], printer: str, process: str, filament: str, bed
                                  timeout=SLICE_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             raise SliceError(f"слайсер не ответил за {SLICE_TIMEOUT_S} с", code=1) from None
+        except OSError as e:
+            raise SliceError(f"не удалось запустить Bambu Studio: {e}") from None
+        tail = (run.stdout + "\n" + run.stderr).strip()[-800:]
         try:
-            s = summarize(workdir, presets["filament"], price_per_kg)
+            s = summarize(workdir, presets["filament"], price_per_kg, process_code=run.returncode)
+        except (TypeError, ValueError, OverflowError, AttributeError, OSError) as e:
+            raise SliceError(f"неверные данные результата Bambu Studio: {e}", code=1) from None
         except SliceError as e:
-            tail = (run.stdout + run.stderr).strip()[-800:]
-            raise SliceError(f"{e}\n{tail}", e.code) from None
-        if keep:
+            code_note = f"\nКод процесса Bambu Studio: {run.returncode}" if run.returncode else ""
+            raise SliceError(f"{e}{code_note}\n{tail}".rstrip(), e.code) from None
+        if keep and s["ok"]:
             keep.mkdir(parents=True, exist_ok=True)
-            for f in [workdir / out3mf, *workdir.glob("plate_*.gcode")]:
+            for f in [workdir / SLICED_3MF, *workdir.glob("plate_*.gcode")]:
                 if f.is_file():
                     shutil.copy2(f, keep / f.name)
             s["kept"] = str(keep)

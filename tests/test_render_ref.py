@@ -15,6 +15,57 @@ from conftest import box_triangles, write_stl  # noqa: E402
 pytestmark = pytest.mark.mesh
 
 
+def mask_bbox(mask):
+    ys, xs = np.nonzero(mask)
+    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+
+
+def test_projection_preserves_control_geometry_aspect():
+    marker = trimesh.creation.box(extents=[8, 8, 8])
+    marker.apply_translation([64, 0, 20])
+    meshes = [trimesh.creation.box(extents=[120, 40, 80]),
+              trimesh.creation.cylinder(radius=30, height=90, sections=96),
+              trimesh.util.concatenate([trimesh.creation.box(extents=[120, 40, 80]), marker])]
+    for mesh in meshes:
+        for elev, azim in ((0, -90), (24, -58)):
+            cam = rr.Camera(mesh.vertices, elev, azim, 300, 300, 20)
+            img = rr.render([mesh], [(0.2, 0.5, 0.8)], cam)
+            x0, y0, x1, y1 = mask_bbox(np.any(img < 0.98, axis=2))
+            projected = cam.project(mesh.vertices)
+            expected = np.ptp(projected[:, 0]) / np.ptp(projected[:, 1])
+            assert (x1 - x0) / (y1 - y0) == pytest.approx(expected, rel=0.02)
+
+
+def test_mixed_winding_does_not_punch_holes():
+    mesh = trimesh.creation.box(extents=[120, 40, 80])
+    flipped = mesh.copy()
+    flipped.faces[::2] = flipped.faces[::2, ::-1]
+    cam = rr.Camera(mesh.vertices, 24, -58, 300, 300, 20)
+    good = np.any(rr.render([mesh], [(0.2, 0.5, 0.8)], cam) < 0.98, axis=2)
+    bad = np.any(rr.render([flipped], [(0.2, 0.5, 0.8)], cam) < 0.98, axis=2)
+    iou = np.count_nonzero(good & bad) / np.count_nonzero(good | bad)
+    assert iou > 0.99
+
+
+def test_assembly_panels_share_one_scale(tmp_path, monkeypatch):
+    base = trimesh.creation.box(extents=[120, 40, 80])
+    lid = trimesh.creation.cylinder(radius=30, height=90, sections=48)
+    cams = []
+
+    def record_render(meshes, colors, cam):
+        cams.append(cam)
+        return np.tile(rr.BG, (cam.h, cam.w, 1))
+
+    monkeypatch.setattr(rr, "render", record_render)
+    rr.sheet([rr.PartView(base, "корпус", (0.9, 0.4, 0.2), np.zeros(3)),
+              rr.PartView(lid, "крышка", (0.2, 0.5, 0.8), np.array([0.0, 0.0, 100.0]))],
+             "Масштаб", tmp_path / "ref.png", width=300, height=240)
+    assert len(cams) == 2 and cams[0].span == pytest.approx(cams[1].span)
+    a = np.ptp(cams[0].project(base.vertices)[:, :2], axis=0)
+    b = np.ptp(cams[1].project(base.vertices)[:, :2], axis=0)
+    assert np.allclose(a, b)
+
+
 def test_zbuffer_front_part_hides_back_part():
     # две пластины друг за другом по направлению взгляда: видна должна быть только ближняя (синяя)
     near = trimesh.creation.box(extents=[40, 40, 2])

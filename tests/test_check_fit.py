@@ -226,3 +226,32 @@ def test_plate_with_empty_corner_fits(tmp_path):
     # а сплошной ящик того же габарита в угол попадает
     solid = write_stl(tmp_path / "solid.stl", box_triangles(240, 236, 5))
     assert check_fit.check(solid)["ok"] is False
+
+@pytest.mark.parametrize("size", [(246.004, 10, 10), (10, 10, 250.004)])
+def test_dimensions_above_limit_do_not_round_into_fit(tmp_path, size):
+    path = tmp_path / "oversize.stl"
+    write_box_stl(path, *size)
+    assert not check_fit.check(path)["ok"]
+
+
+def test_small_nonzero_volume_is_valid(tmp_path):
+    path = tmp_path / "small.stl"
+    write_box_stl(path, 1, 1, 1)
+    assert check_fit.check(path)["ok"]
+
+
+@pytest.mark.parametrize("binary", [False, True])
+def test_malformed_stl_does_not_stop_batch(tmp_path, capsys, binary):
+    broken = tmp_path / "broken.stl"
+    if binary:
+        write_box_stl(broken, 20, 20, 20)
+        payload = bytearray(broken.read_bytes())
+        struct.pack_into("<f", payload, 84 + 12, float("inf"))
+        broken.write_bytes(payload)
+    else:
+        broken.write_text("solid invalid\nvertex 0 0\nvertex 1 0 0\nvertex 0 1 0\nendsolid\n")
+    good = tmp_path / "good.stl"
+    write_box_stl(good, 20, 20, 20)
+    assert check_fit.main([str(broken), str(good), "--json"]) == 2
+    bad_result, good_result = json.loads(capsys.readouterr().out)
+    assert not bad_result["ok"] and good_result["ok"]

@@ -1,0 +1,2 @@
+# Keep the health script byte-identical across installed Windows copies.
+3d-print-bambu/scripts/skill_health.py text eol=lf

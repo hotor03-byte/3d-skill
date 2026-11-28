@@ -1,20 +1,30 @@
-// Модель Three.js (фабрика img2threejs: .ts или .js) -> двоичный STL для печати.
-//
-//   node threejs_to_stl.mjs --factory src/createObjectModel.ts --out STL/model.stl --height-mm 120
-//
-// --factory   файл, экспортирующий функцию, которая возвращает THREE.Object3D
-// --export    имя функции (по умолчанию: default, иначе первая функция create*)
-// --height-mm масштаб так, чтобы высота модели стала N мм (иначе --scale, по умолчанию 1)
-// --scale     множитель единиц сцены в мм (например 1000, если сцена в метрах)
-// --keep-y-up не поворачивать: по умолчанию ось Y Three.js становится осью Z печати
-//
-// Модель ставится на стол (низ z = 0) и центрируется по X/Y. Все сетки сцены
-// (с учётом вложенных преобразований и InstancedMesh) сливаются в один STL.
-// Пакет three должен быть доступен из папки фабрики (npm i three в проекте модели).
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { tsImport } from 'tsx/esm/api'
+
+const USAGE = `Модель Three.js (фабрика img2threejs: .ts или .js) -> двоичный STL для печати.
+
+  node threejs_to_stl.mjs --factory src/createObjectModel.ts --out STL/model.stl --height-mm 120
+
+  --factory    файл с функцией, которая возвращает THREE.Object3D
+  --out        путь к выходному STL
+  --export     имя функции (по умолчанию: default, иначе первая функция create*)
+  --height-mm  высота модели в мм (приоритет над --scale)
+  --scale      множитель единиц сцены в мм (по умолчанию 1)
+  --keep-y-up  сохранить ориентацию (по умолчанию ось Y Three.js становится осью Z печати)
+  -h, --help   показать справку
+
+Низ модели ставится на z = 0, модель центрируется по X/Y. Все сетки сцены
+с учётом вложенных преобразований и InstancedMesh сливаются в один STL.
+Пакет tsx нужен рядом с конвертером, three должен быть доступен из папки фабрики.`
+
+function positiveNumber(value, key) {
+  const number = Number(value)
+  if (!Number.isFinite(number) || number <= 0) {
+    throw new Error(`${key}: ожидается конечное число больше нуля`)
+  }
+  return number
+}
 
 function parseArgs(argv) {
   const args = { export: null, heightMm: null, scale: 1, yUp: true }
@@ -24,11 +34,12 @@ function parseArgs(argv) {
       if (i + 1 >= argv.length) throw new Error(`нет значения для ${key}`)
       return argv[++i]
     }
+    if (key === '-h' || key === '--help') return { help: true }
     if (key === '--factory') args.factory = path.resolve(val())
     else if (key === '--out') args.out = path.resolve(val())
     else if (key === '--export') args.export = val()
-    else if (key === '--height-mm') args.heightMm = Number(val())
-    else if (key === '--scale') args.scale = Number(val())
+    else if (key === '--height-mm') args.heightMm = positiveNumber(val(), key)
+    else if (key === '--scale') args.scale = positiveNumber(val(), key)
     else if (key === '--keep-y-up') args.yUp = false
     else throw new Error(`неизвестный параметр ${key}`)
   }
@@ -37,14 +48,30 @@ function parseArgs(argv) {
 }
 
 function pickFactory(mod, name) {
-  if (name) {
-    if (typeof mod[name] !== 'function') throw new Error(`в модуле нет функции ${name}`)
-    return mod[name]
+  // При импорте CommonJS его module.exports находится в namespace.default.
+  const namespaces = [mod, mod.default]
+  const key = name ?? 'default'
+  for (const exports of namespaces) {
+    if (exports != null && Object.hasOwn(exports, key) && typeof exports[key] === 'function') return exports[key]
   }
-  if (typeof mod.default === 'function') return mod.default
-  const key = Object.keys(mod).find((k) => /^create/i.test(k) && typeof mod[k] === 'function')
-  if (!key) throw new Error('не найдена функция-фабрика: укажите --export')
-  return mod[key]
+  if (name) throw new Error(`в модуле нет функции ${name}`)
+  for (const exports of namespaces) {
+    const create = Object.keys(exports ?? {}).find((k) => /^create/i.test(k) && typeof exports[k] === 'function')
+    if (create) return exports[create]
+  }
+  throw new Error('не найдена функция-фабрика: укажите --export')
+}
+
+async function loadModel(factory, name) {
+  const [{ tsImport }, { register }] = await Promise.all([import('tsx/esm/api'), import('tsx/cjs/api')])
+  // На новых Node tsImport сам ставит только ESM-загрузчик. CommonJS может содержать TypeScript.
+  const unregister = register()
+  try {
+    const mod = await tsImport(pathToFileURL(factory).href, import.meta.url)
+    return await pickFactory(mod, name)()
+  } finally {
+    unregister()
+  }
 }
 
 // Собирает треугольники всех сеток в мировых координатах.
@@ -68,6 +95,7 @@ function collectTriangles(root) {
     }
     for (const m of matrices) {
       const e = m.elements
+      const mirrored = m.determinant() < 0
       const at = (i) => {
         const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
         return [
@@ -77,8 +105,8 @@ function collectTriangles(root) {
         ]
       }
       for (let t = 0; t + 2 < count; t += 3) {
-        const ids = index ? [index.getX(t), index.getX(t + 1), index.getX(t + 2)] : [t, t + 1, t + 2]
-        tris.push(ids.map(at))
+        const [a, b, c] = index ? [index.getX(t), index.getX(t + 1), index.getX(t + 2)] : [t, t + 1, t + 2]
+        tris.push(mirrored ? [at(a), at(c), at(b)] : [at(a), at(b), at(c)])
       }
     }
   })
@@ -92,7 +120,7 @@ function normalize(tris, { yUp, heightMm, scale }) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]
   for (const p of pts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]) }
   const height = hi[2] - lo[2]
-  const s = heightMm ? heightMm / height : scale
+  const s = heightMm === null ? scale : heightMm / height
   if (!Number.isFinite(s) || s <= 0) throw new Error('масштаб не определён (высота модели 0?)')
   const cx = (lo[0] + hi[0]) / 2, cy = (lo[1] + hi[1]) / 2
   // Каждая вершина — отдельный массив, поэтому преобразуем на месте один раз.
@@ -119,8 +147,11 @@ function writeBinaryStl(tris, file) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2))
-  const mod = await tsImport(pathToFileURL(args.factory).href, import.meta.url)
-  const root = await pickFactory(mod, args.export)()
+  if (args.help) {
+    console.log(USAGE)
+    return
+  }
+  const root = await loadModel(args.factory, args.export)
   if (!root?.isObject3D) throw new Error('фабрика вернула не THREE.Object3D')
   const tris = collectTriangles(root)
   const { scale, size } = normalize(tris, args)

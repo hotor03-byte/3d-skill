@@ -40,6 +40,8 @@ def env_floats(name: str, default: tuple[float, ...]) -> tuple[float, ...]:
         vals = tuple(float(x) for x in raw.replace(";", ",").split(","))
     except ValueError:
         raise SystemExit(f"{name}={raw!r}: нужны числа через запятую") from None
+    if not all(map(math.isfinite, vals)):
+        raise SystemExit(f"{name}={raw!r}: нужны конечные числа")
     if len(vals) != len(default):
         raise SystemExit(f"{name}={raw!r}: нужно {len(default)} числа через запятую")
     return vals
@@ -64,11 +66,23 @@ def read_stl(path: Path) -> list[Tri]:
     if len(data) >= 84:
         count = struct.unpack_from("<I", data, 80)[0]
         if 84 + count * 50 == len(data):
-            return [(v[3:6], v[6:9], v[9:12])
+            tris = [(v[3:6], v[6:9], v[9:12])
                     for v in struct.iter_unpack("<12fH", data[84:])]
+            if any(not math.isfinite(x) for tri in tris for vertex in tri for x in vertex):
+                raise ValueError("координаты вершины должны быть конечными числами")
+            return tris
     text = data.decode("utf-8", errors="replace")
-    verts = [tuple(float(x) for x in line.split()[1:4])
-             for line in text.splitlines() if line.strip().startswith("vertex")]
+    verts = []
+    for line in text.splitlines():
+        tokens = line.split()
+        if not tokens or tokens[0] != "vertex":
+            continue
+        if len(tokens) != 4:
+            raise ValueError("у вершины STL должно быть три координаты")
+        vertex = tuple(float(x) for x in tokens[1:])
+        if not all(map(math.isfinite, vertex)):
+            raise ValueError("координаты вершины должны быть конечными числами")
+        verts.append(vertex)
     if not verts or len(verts) % 3:
         raise ValueError("не похоже на STL (ни двоичный, ни текстовый)")
     return [tuple(verts[i:i + 3]) for i in range(0, len(verts), 3)]  # type: ignore[misc]
@@ -117,10 +131,12 @@ def mesh_facts(tris: list[Tri]) -> dict:
     bad_edges = sum(1 for n in edges.values() if n % 2)
     touching = sum(1 for n in edges.values() if n > 2 and n % 2 == 0)
     size = [hi[k] - lo[k] for k in range(3)]
-    return {"triangles": len(tris), "size_mm": [round(s, 2) for s in size],
-            "volume_cm3": round(abs(volume) / 1000.0, 2), "inverted": volume < 0,
+    if not all(map(math.isfinite, (*size, volume, base_area))):
+        raise ValueError("не удалось вычислить конечные габариты, объём или опору")
+    return {"triangles": len(tris), "size_mm": size,
+            "volume_cm3": abs(volume) / 1000.0, "inverted": volume < 0,
             "watertight": bad_edges == 0, "open_or_shared_edges": bad_edges, "touching_edges": touching,
-            "degenerate_triangles": degenerate, "base_area_mm2": round(base_area, 1)}
+            "degenerate_triangles": degenerate, "base_area_mm2": base_area}
 
 
 def zone_hit(w: float, d: float) -> bool:
@@ -186,7 +202,7 @@ def base_warning(facts: dict) -> str | None:
         return "нет плоской опоры на столе (низ — точка или ребро): переложить, срезать низ или нужны поддержки"
     tall = h > TALL_RATIO * max(min(w, d), 1e-6)
     if base < MIN_BASE_MM2 or (tall and base < MIN_BASE_SHARE * w * d):
-        return f"мала площадь опоры ({base:g} мм² при высоте {h:g} мм): кайма (brim) или другая ориентация"
+        return f"мала площадь опоры ({base:.4g} мм² при высоте {h:.5g} мм): кайма (brim) или другая ориентация"
     return None
 
 
@@ -213,15 +229,16 @@ def check(path: Path) -> dict:
     bw = base_warning(facts)
     if bw:
         warnings.append(bw)
+    facts["volume_cm3"] = float(f"{facts['volume_cm3']:.12g}")
     return {"file": str(path), **facts, "placement": place, "mass_g_at_100pct": weight,
             "density_g_cm3": DENSITY, "problems": problems, "warnings": warnings, "ok": not problems}
 
 
 def summary(r: dict) -> str:
     """Короткий отчёт в 2–4 строки."""
-    x, y, z = r["size_mm"]
-    lines = [f"{Path(r['file']).name}: {x}×{y}×{z} мм, {r['volume_cm3']} см³, "
-             f"масса ≤ {r['mass_g_at_100pct']} г (при 100 %), опора {r['base_area_mm2']} мм², "
+    x, y, z = (f"{value:.7g}" for value in r["size_mm"])
+    lines = [f"{Path(r['file']).name}: {x}×{y}×{z} мм, {r['volume_cm3']:.4g} см³, "
+             f"масса ≤ {r['mass_g_at_100pct']} г (при 100 %), опора {r['base_area_mm2']:.5g} мм², "
              f"треугольников {r['triangles']}"]
     lines.append(f"  размещение: {r['placement']['ok_variant'] or 'НЕТ'}")
     lines += [f"  ПРОБЛЕМА: {p}" for p in r["problems"]]
@@ -242,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     for p in args.stl:
         try:
             r = check(p)
-        except (OSError, ValueError, struct.error) as e:
+        except (OSError, ValueError, OverflowError, struct.error) as e:
             r = {"file": str(p), "ok": False, "problems": [f"не прочитан: {e}"], "warnings": []}
             code = 2
         results.append(r)

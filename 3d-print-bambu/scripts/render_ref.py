@@ -107,11 +107,12 @@ def render(meshes: list[trimesh.Trimesh], colors, cam: Camera) -> np.ndarray:
     img = np.tile(BG, (cam.h, cam.w, 1))
     for mesh, color in zip(meshes, colors):
         normals = mesh.face_normals
-        front = normals @ cam.eye > 0                    # задние грани не рисуем
+        facing = normals @ cam.eye
+        normals = np.where((facing < 0)[:, None], -normals, normals)
         shade = 0.42 + 0.58 * np.clip(normals @ LIGHT, 0, 1)
         screen = cam.project(mesh.vertices)
         base = np.asarray(color)
-        for f, s in zip(mesh.faces[front], shade[front]):
+        for f, s in zip(mesh.faces, shade):
             _raster_triangle(screen[f], base * s, zbuf, img)
     return _outline(img, zbuf)
 
@@ -191,10 +192,15 @@ def sheet(parts: list[PartView], title: str, out: Path, elev: float = 24, azim: 
     colors = [p.color for p in parts]
     allv = np.vstack([m.vertices for m in assembled])
     ext = allv.max(0) - allv.min(0)
+    panels = ((assembled, f"В сборе — {ext[0]:.0f} × {ext[1]:.0f} × {ext[2]:.0f} мм"),
+              (exploded, "Разнесено"))
+    cams = [Camera(np.vstack([m.vertices for m in meshes]), elev, azim, width, height, 24)
+            for meshes, _ in panels]
+    span = max(cam.span for cam in cams)
+    for cam in cams:
+        cam.span = span
     fig = plt.figure(figsize=(14, 6.5))
-    for k, (meshes, name) in enumerate(((assembled, f"В сборе — {ext[0]:.0f} × {ext[1]:.0f} × {ext[2]:.0f} мм"),
-                                        (exploded, "Разнесено"))):
-        cam = Camera(np.vstack([m.vertices for m in meshes]), elev, azim, width, height, 24)
+    for k, ((meshes, name), cam) in enumerate(zip(panels, cams)):
         ax = fig.add_subplot(1, 2, k + 1)
         ax.imshow(render(meshes, colors, cam))
         ax.set_axis_off()

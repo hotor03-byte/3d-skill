@@ -9,6 +9,7 @@ pytest.importorskip("scipy")
 pytest.importorskip("PIL")
 pytest.importorskip("trimesh")
 
+import trimesh  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
 import compare_ref as cr  # noqa: E402
@@ -68,6 +69,23 @@ def test_stl_raster_has_hole_and_true_size(tmp_path):
     s = tf["scale"]
     assert not raw[int((H - 85) * s), int(30 * s)]        # середина окна — пусто
     assert raw[int((H - 20) * s), int(30 * s)]            # ниже окна — материал
+
+
+def test_stl_raster_preserves_control_geometry_aspect(tmp_path):
+    marker = trimesh.creation.box(extents=[8, 8, 8])
+    marker.apply_translation([64, 0, 20])
+    meshes = [trimesh.creation.box(extents=[120, 40, 80]),
+              trimesh.creation.cylinder(radius=30, height=90, sections=96),
+              trimesh.util.concatenate([trimesh.creation.box(extents=[120, 40, 80]), marker])]
+    for i, mesh in enumerate(meshes):
+        path = tmp_path / f"control_{i}.stl"
+        mesh.export(path)
+        for view in ("x,z", "-y,z"):
+            raw, tf = cr.stl_raster(path, view, 400)
+            ys, xs = np.nonzero(raw)
+            actual = (xs.max() + 1 - xs.min()) / (ys.max() + 1 - ys.min())
+            expected = tf["size_mm"][0] / tf["size_mm"][1]
+            assert actual == pytest.approx(expected, rel=0.01)
 
 
 def test_overlay_matches_photo(tmp_path, capsys):

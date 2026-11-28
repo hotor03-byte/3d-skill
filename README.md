@@ -1,105 +1,52 @@
-# 3D-модели под печать: навыки Claude
+# 3D-модели под печать
 
-Claude строит модели кодом (build123d) или по картинке (Three.js), проверяет, помещаются ли они на стол и
-напечатаются ли, и отдаёт STL. Здесь — навык-обвязка `3d-print-bambu` и установка навыков, на которых он стоит.
+`3d-print-bambu` - общая библиотека для Codex и Kimi Code. В ней собраны маршруты для CAD и фигурок, проверка STL, сравнение с фото, раскладка и подготовка к Bambu Studio. Начни с [SKILL.md](3d-print-bambu/SKILL.md) и выбери ветвь в [START.md](3d-print-bambu/START.md).
 
-Четвёртая часть схемы. Общий порядок — в [Claude_settings](https://github.com/hotor03-byte/Claude_settings).
+## Установки на Windows
 
-| Навык | Откуда | Что делает |
-|---|---|---|
-| `3d-print-bambu` | этот репозиторий | маршрут, правила конструкции, проверка стола (`check_fit.py`), Three.js → STL; вызывается первым |
-| `cad`, `dfam-check`, `bambu-labs`, `gcode`, `engineering-drawing`, `dxf`, `step-parts` и др. | [text-to-cad](https://github.com/earthtojake/text-to-cad) | модели скриптами build123d → STEP/STL; проверка печатаемости; открыть в Bambu Studio |
-| `img2threejs` | [img2threejs](https://github.com/img2threejs/img2threejs) | модель по картинке кодом Three.js (фигурки, органика) |
+| Агент | Вход | Общие скрипты |
+| --- | --- | --- |
+| Kimi Code | `%USERPROFILE%\.kimi-code\skills\3d-print-bambu\SKILL.md` | В той же папке |
+| Codex | `%USERPROFILE%\.codex\skills\3d-modeling\SKILL.md` | `%USERPROFILE%\.claude\skills\3d-print-bambu` |
 
-## Почему это экономит лимиты
-* Один навык задаёт маршрут и правила — Claude не выбирает инструмент заново и не переспрашивает принтер.
-* Проверки (`check_fit.py`, `dfam-check`) — скрипты: их вывод — пара строк вместо «посмотреть глазами» по
-  снимкам, а ошибки ловятся до печати, без лишних кругов «напечатал — переделай».
-* «Подводные камни» в навыке — найденные на практике ошибки cadgen: Claude не тратит попытки на их повтор.
-* Раскладка столов, референс сборки и нарезка — готовые скрипты (`plate_layout.py`, `render_ref.py`,
-  `slice_check.py`): раньше Claude писал их заново в каждом проекте.
-* Модель по фото — сначала «Разбор референса» (`ref_zoom.py`: куски фото с сеткой пикселей, таблица деталей,
-  замеры, вопросы до модели), после — `compare_ref.py --stl`: модель наложена на фото (выравнивание по
-  контрольным точкам снимает наклон снимка), вырезы сравниваются по форме в мм (острый угол виден), в конце —
-  список «ИТОГ — ПРАВИТЬ». Ошибки, которые раньше находил пользователь, находит скрипт.
-* Масса и время — из настоящей нарезки Bambu Studio, а не «≤ N г при 100 %» (кубик 20 мм: 3,5 г вместо 10,2 г).
+Репозиторий содержит общую библиотеку. Вход Codex `3d-modeling`, его дополнительные инструменты и figkit устанавливаются отдельно. У Kimi используются его собственные соседние навыки `cad`, `dfam-check`, `img2threejs` и их справки. Путь `.claude/skills` в строке Codex указывает на расположение общей библиотеки на этом компьютере.
 
-## Установка (Windows, PowerShell)
-
-Нужны Node.js, Python 3.13, Git, uv (шаг 1 в Claude_settings).
-
-### 1. Папки uv
-Claude Desktop из Магазина подменяет AppData, и uv там ломается. Выносим его папки в профиль (один раз):
+Для проверки исходников установка навыка не нужна. В PowerShell из корня репозитория выполни:
 
 ```powershell
-[Environment]::SetEnvironmentVariable('UV_PYTHON_INSTALL_DIR', "$HOME\.uv\python", 'User')
-[Environment]::SetEnvironmentVariable('UV_CACHE_DIR', "$HOME\.uv\cache", 'User')
+$baseRoot = Join-Path $PWD '3d-print-bambu'
+python -X utf8 "$baseRoot/scripts/skill_health.py" doctor --agent source
+python -X utf8 "$baseRoot/scripts/check_fit.py" 'C:/path/to/part.stl'
 ```
 
-### 2. text-to-cad
-```powershell
-npx skills add earthtojake/text-to-cad#latest -g -a claude-code -y
-uvx --from cadgen==0.7.26 cadgen telemetry off
-```
+Чтобы установить общую библиотеку впервые, скопируй `3d-print-bambu` целиком в каталог нужного агента из таблицы. Для существующей установки переноси проверенные обновлённые файлы точечно, сохраняя локальные справки и тесты. В [общих правилах](3d-print-bambu/task-packs/core.md) есть рабочие команды выбора каталога и Python.
 
-Обновление — та же первая команда (навык `3d-print-bambu` она не трогает).
+### Зависимости
 
-### 3. img2threejs
-```powershell
-git clone https://github.com/img2threejs/img2threejs.git $HOME\.claude\skills\img2threejs
-```
+- Нужны Python 3.13 и `uv`. Общие зависимости перечислены в [requirements.txt](3d-print-bambu/scripts/requirements.txt). Для работы используй уже доступные пакеты через `uv --offline` по командам разделов.
+- Для CAD и проверки печатаемости см. соседние навыки из [text-to-cad](https://github.com/earthtojake/text-to-cad). Версия cadgen берётся из установленного `cad/SKILL.md`. Для отдельной установки пакетов получи разрешение пользователя.
+- Для маршрута [img2threejs](https://github.com/img2threejs/img2threejs) нужен Node.js и пакеты `three`/`tsx` из `package-lock.json`. Их можно установить из корня BASE командой `npm.cmd ci`. Пакет `three` должен разрешаться и из каталога фабрики модели.
+- Blender нужен для правки сетки и снимков без окна. Для `slice_check.py` нужен Bambu Studio. Настройки принтера, материала и своего пресета перечислены в [общих правилах](3d-print-bambu/task-packs/core.md).
 
-Обновление: `git -C $HOME\.claude\skills\img2threejs pull`.
+## Тесты и обслуживание
 
-### 4. Навык 3d-print-bambu
-```powershell
-gh repo clone hotor03-byte/3d-skill $env:TEMP\3d-skill
-Copy-Item -Recurse -Force "$env:TEMP\3d-skill\3d-print-bambu" "$HOME\.claude\skills\"
-cd "$HOME\.claude\skills\3d-print-bambu"; npm install
-```
-
-`npm install` ставит `three` и `tsx` — нужны только для перевода моделей img2threejs в STL.
-Пакеты Python для раскладки и референсов ставит `uv` сам при первом запуске (`scripts/requirements.txt`).
-Для `slice_check.py` нужен установленный Bambu Studio; свои пресеты — переменные `BAMBU_PRINTER`,
-`BAMBU_PROCESS`, `BAMBU_FILAMENT`, `BAMBU_BED`, цена пластика — `FILAMENT_PRICE` (₽/кг).
-
-### 5. Свой принтер
-Проверка стола берёт размеры из переменных пользователя. Задать один раз под свой принтер (числа — пример):
+Запускай из корня репозитория. Для тестов слайсера нужен Bambu Studio, для Blender - установленный Blender, для Three.js - пакеты Node.js в `3d-print-bambu`. Раннер сообщает об отсутствующих компонентах и пропущенных проверках.
 
 ```powershell
-[Environment]::SetEnvironmentVariable('PRINTER_BED', '250,250,250', 'User')   # рабочая область X,Y,Z, мм
-[Environment]::SetEnvironmentVariable('PRINTER_ZONE', '0,0', 'User')          # запретная зона спереди-слева X,Y; нет — 0,0
-[Environment]::SetEnvironmentVariable('FILAMENT_DENSITY', '1.24', 'User')     # PLA 1.24, PETG 1.27, ABS 1.04
+python -X utf8 '3d-print-bambu/scripts/skill_health.py' test --agent source
 ```
 
-Запретная зона — серая область на столе в Bambu Studio / слайсере. Без переменных берутся числа автора
-схемы: 250×250×250, зона 18×28, PETG.
-
-Те же сведения записать словами в заметку Obsidian `Проекты/3D-моделирование.md` → «Принтер и материал»
-(сопло, AMS, слайсер) — их Claude читает, когда строит модель.
-
-### 6. Перезапуск
-Закрыть и открыть Claude Desktop (переменные и навыки подхватываются при старте). Если ставили ECC — снова
-`python $HOME\.claude\scripts\skill-tiers.py --apply`, чтобы 3D-навыки были видимы полностью, а лишние — нет.
-
-## Проверка
-1. PowerShell — проверка стола на любом STL:
-   ```powershell
-   python -I "$HOME\.claude\skills\3d-print-bambu\scripts\check_fit.py" "<файл>.stl"
-   ```
-   Вывод: размеры, объём, масса, «проблем нет» или что не так.
-2. Claude (вкладка Code): «сделай кубик 20 мм с отверстием 5 мм под печать». Claude должен начать с навыка
-   `3d-print-bambu`, построить через `cad`, проверить и отдать STL.
+Порядок тестов установленных копий есть в [разделе обслуживания](3d-print-bambu/task-packs/maintenance.md). Устройство библиотеки и интерфейсы описаны в [карте кода](docs/CODEMAP.md).
 
 ## Bambu Monitor — слежение за принтерами
-Отдельное приложение (папка `bambu-monitor/`), к Claude не привязано и лимитов не тратит. Работает в браузере
+Отдельное приложение (папка `bambu-monitor/`), работает отдельно от навыка. Работает в браузере
 на `http://127.0.0.1:8765`, только на этом компьютере: живой статус принтеров Bambu Lab (A1, A1 mini, P1S, P1P,
 X1C), статистика и себестоимость печати, ошибки HMS с текстом на русском, счётчики техобслуживания, кадр с
 камеры, уведомления в Telegram. Команд принтеру не отправляет — только читает статус по локальной сети (MQTT).
 
 Установка:
 ```powershell
-Copy-Item -Recurse "$env:TEMP\3d-skill\bambu-monitor" "$HOME\Documents\3D\Bambu Monitor"
+Copy-Item -Recurse ".\bambu-monitor" "$HOME\Documents\3D\Bambu Monitor"
 cd "$HOME\Documents\3D\Bambu Monitor"
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -113,30 +60,3 @@ python -m venv .venv
 Настройки, коды доступа и токены хранятся только в `bambu-monitor/data/` на своём компьютере — эта папка в git
 не попадает. Проверка: `.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`, затем
 `.venv\Scripts\python.exe -m pytest -q` (107 тестов).
-
-## Что внутри
-```
-3d-print-bambu/
-  SKILL.md                     порядок работы (чек-лист), маршрут, команды, отдача
-  reference/design-rules.md    стенки, нависания, зазоры PETG, текст, мультицвет, резка
-  reference/pitfalls.md        найденные ошибки cadgen, CLI Bambu Studio, раскладки, рендера
-  scripts/check_fit.py         стол, угол (точно по треугольникам), замкнутость, опора, масса (только стандартный Python)
-  scripts/slice_check.py       нарезка в Bambu Studio без окна: время, граммы, поддержки, «висящие» места
-  scripts/plate_layout.py      раскладка STL по столам: зазор, свободный угол после центровки, план PNG
-  scripts/render_ref.py        референс «В сборе / Разнесено» PNG (z-buffer, подписи)
-  scripts/compare_ref.py       модель по фото: лист «фото | модель» в одном масштабе, ширина силуэта по уровням
-  examples/shell_from_photo.py образец оболочки по фото (маска): замеры силуэта, посадка на лицо, прорези, рельеф
-  scripts/threejs_to_stl.mjs   модель img2threejs → STL (Y-вверх → Z-вверх, на стол, по центру)
-  scripts/requirements.txt     numpy, scipy, shapely, trimesh, pillow, matplotlib (для uv run)
-  package.json                 three, tsx для threejs_to_stl.mjs
-bambu-monitor/                 приложение слежения за принтерами (Python, paho-mqtt)
-docs/CODEMAP.md                карта кода: функции, связи, константы, тесты
-docs/RESEARCH.md               исследование: аналоги, статьи, 40+ источников, что взято
-tests/                         pytest: 35 тестов (в т.ч. настоящая нарезка и Three.js → STL)
-```
-
-## Тесты
-```powershell
-uv run --no-project --python 3.13 --with-requirements 3d-print-bambu/scripts/requirements.txt --with pytest python -m pytest --basetemp=.pytest_tmp
-```
-Тест нарезки пропускается без Bambu Studio, тест Three.js — без `npm install` в папке навыка.
