@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 .test_tmp/
 .pytest_tmp/
+/3d-print-bambu/task-packs/*.bak.md
+/docs/startup-baseline-2026-11-27.json

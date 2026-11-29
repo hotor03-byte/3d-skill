@@ -398,7 +398,7 @@ class TestSkillHealth(unittest.TestCase):
         doctors = {name: {"agent": name, "ok": True} for name in ["claude", "kimi", "codex", "source"]}
         clean_map = {"ok": True, "errors": []}
         clean_links = {"ok": True, "errors": []}
-        clean_drift = {"different": [], "missing": [], "health_script_in_sync": True}
+        clean_drift = {"files": [], "different": [], "missing": [], "health_script_in_sync": True}
         clean_startup = {str(index): True for index in range(6)}
         with mock.patch.object(health, "_run_doctor", side_effect=lambda root: doctors[health._detect_agent(root)]), \
                 mock.patch.object(health, "_check_map", return_value=clean_map), \
@@ -406,6 +406,7 @@ class TestSkillHealth(unittest.TestCase):
                 mock.patch.object(health, "_recipe_status", return_value={"ok": True}), \
                 mock.patch.object(health, "_shared_stage_status", return_value={"ok": True}), \
                 mock.patch.object(health, "_copy_drift", return_value=clean_drift), \
+                mock.patch.object(health, "_copy_manifest_status", return_value={"ok": True, "errors": [], "files": []}), \
                 mock.patch.object(health, "_startup_status", return_value=clean_startup):
             good = health._audit(Path("vault"))
             self.assertTrue(good["ok"], good["errors"])
@@ -419,6 +420,90 @@ class TestSkillHealth(unittest.TestCase):
         self.assertTrue(any("shared run_stage.py" in error for error in bad["errors"]))
         self.assertTrue(any("startup check failed" in error for error in bad["errors"]))
         self.assertTrue(any("copy differences" in warning for warning in bad["warnings"]))
+
+
+    def test_codex_route_checks_real_markdown_targets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "skill"
+            pack = root / "task-packs/cad.md"
+            pack.parent.mkdir(parents=True)
+            pack.write_text("[local CAD](../cad.md) [external](https://example.org/doc)", encoding="utf-8")
+            report = health._route_links(root, ["task-packs/cad.md"])
+            self.assertFalse(report["ok"])
+            self.assertEqual(report["missing"][0]["target"], "../cad.md")
+            (root / "cad.md").write_text("[script](build.py) [back](task-packs/cad.md)", encoding="utf-8")
+            report = health._route_links(root, ["task-packs/cad.md"])
+            self.assertEqual(report["missing"], [{"from": "cad.md", "target": "build.py"}])
+            (root / "build.py").touch()
+            self.assertTrue(health._route_links(root, ["task-packs/cad.md"])["ok"])
+
+    def test_manifest_rejects_changed_adaptation_and_unknown_files(self):
+        old_hashes = {"source": "a" * 64, "codex": "b" * 64}
+        record = {"path": "START.md", "sha256": old_hashes, "content_sha256": old_hashes}
+        current = [record]
+        manifest = {"schema": 1, "exceptions": {
+            "START.md": {"role": "adapted", "reason": "Agent routes", "content_sha256": old_hashes},
+        }}
+        self.assertTrue(health._verify_copies(current, manifest)["ok"])
+        changed = {**record, "content_sha256": {**old_hashes, "codex": "c" * 64}}
+        self.assertFalse(health._verify_copies([changed], manifest)["ok"])
+        self.assertFalse(health._verify_copies([record, {**changed, "path": "unknown.md"}], manifest)["ok"])
+        self.assertFalse(health._verify_copies([], manifest)["ok"])
+
+    def test_release_uses_counts_from_actual_test_runs(self):
+        self.assertEqual(health._test_counts({"runs": [
+            {"label": "common", "returncode": 0, "stderr": "Ran 12 tests in 0.1s\nOK (skipped=1)"},
+            {"label": "figkit", "returncode": 0, "stderr": "Ran 7 tests in 0.1s\nOK"},
+        ]}), {"common": {"run": 12, "skipped": 1}, "figkit": {"run": 7, "skipped": 0}})
+
+
+    def test_reference_style_links_validate_heading_fragments(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "START.md").write_text("[guide][a]\n\n[a]: <guide.md#новый-раздел>", encoding="utf-8")
+            guide = root / "guide.md"
+            guide.write_text("# Другой раздел", encoding="utf-8")
+            report = health._route_links(root, ["START.md"])
+            self.assertFalse(report["ok"])
+            guide.write_text("# Новый раздел", encoding="utf-8")
+            self.assertTrue(health._route_links(root, ["START.md"])["ok"])
+
+    def test_copy_role_rejects_matching_hashes_in_wrong_installation(self):
+        hashes = {"source": "a", "claude": None, "kimi": None, "codex": "a"}
+        record = {"path": "extra.py", "sha256": hashes, "content_sha256": hashes}
+        rule = {"role": "codex-only", "reason": "Codex only", "content_sha256": hashes}
+        report = health._verify_copies([record], {"schema": 1, "exceptions": {"extra.py": rule}})
+        self.assertFalse(report["ok"])
+
+    def test_bundle_fingerprint_changes_for_script_edit_not_generated_index(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            script = scripts / "tool.py"
+            script.write_text("print(1)", encoding="utf-8")
+            old = health._bundle_fingerprint({"skill": root})
+            (scripts / "recipe_index.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(health._bundle_fingerprint({"skill": root}), old)
+            script.write_text("print(2)", encoding="utf-8")
+            self.assertNotEqual(health._bundle_fingerprint({"skill": root}), old)
+
+
+    def test_canonical_codemap_detects_changed_inventory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "CODEMAP.md"
+            path.write_text("# Canonical", encoding="utf-8")
+            source = root / "scripts"
+            source.mkdir()
+            tool = source / "tool.py"
+            tool.write_text("print(1)", encoding="utf-8")
+            counts = {name: {"run": 1, "skipped": 0} for name in ("common", "printable", "figkit")}
+            startup = {"ok": True, "files": 8, "bytes": 99, "tokens_est": 33}
+            self.assertTrue(health._codemap_counts(path, counts, startup, True, root))
+            self.assertIn("| tool.py | 1 |", path.read_text(encoding="utf-8"))
+            tool.write_text("print(1)\nprint(2)", encoding="utf-8")
+            self.assertFalse(health._codemap_counts(path, counts, startup, False, root))
 
 
 if __name__ == "__main__":

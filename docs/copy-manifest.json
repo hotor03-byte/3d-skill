@@ -1,0 +1,802 @@
+{
+  "schema": 1,
+  "exceptions": {
+    "SKILL.md": {
+      "role": "adapted",
+      "reason": "Инструкции учитывают разные пути, доступные инструменты и правила запуска агентов.",
+      "content_sha256": {
+        "claude": "7116019ee9be4b2d8408a44a7cb9faca763eaae7bd7e2a51b1088f1ecc80548e",
+        "kimi": "cdc904d6aecc8846b933a2445f4079518a12e3e5bd691e6073c62627fcb7adf7",
+        "codex": "015c1efb4f8f5207750a377182e3f4eb436a57777937d4ffee2d74ef3d3aa3b8",
+        "source": "7116019ee9be4b2d8408a44a7cb9faca763eaae7bd7e2a51b1088f1ecc80548e"
+      }
+    },
+    "START.md": {
+      "role": "adapted",
+      "reason": "Инструкции учитывают разные пути, доступные инструменты и правила запуска агентов.",
+      "content_sha256": {
+        "claude": "72759c31c2882853adabb7cd4146915867efff5fc94c2001415a4c3439163d60",
+        "kimi": "72759c31c2882853adabb7cd4146915867efff5fc94c2001415a4c3439163d60",
+        "codex": "38e3ef5707a09484b6ebb2491d84521033d168eb87cd81f31b4d53e2560302bc",
+        "source": "72759c31c2882853adabb7cd4146915867efff5fc94c2001415a4c3439163d60"
+      }
+    },
+    "package-lock.json": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "ed76d16aa690663fe179ee11d4fed22fc8943a5a907bbdf449e55dc65b5d7ca8",
+        "kimi": "ed76d16aa690663fe179ee11d4fed22fc8943a5a907bbdf449e55dc65b5d7ca8",
+        "codex": null,
+        "source": "ed76d16aa690663fe179ee11d4fed22fc8943a5a907bbdf449e55dc65b5d7ca8"
+      }
+    },
+    "package.json": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "93573f3955df75a200df7949bc52a5258583ddb69df0ca76a4d2c9c7f57d850f",
+        "kimi": "93573f3955df75a200df7949bc52a5258583ddb69df0ca76a4d2c9c7f57d850f",
+        "codex": null,
+        "source": "93573f3955df75a200df7949bc52a5258583ddb69df0ca76a4d2c9c7f57d850f"
+      }
+    },
+    "pytest.ini": {
+      "role": "kimi-only",
+      "reason": "Файл предназначен для локальной установки Kimi.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": "685fd943cd3922b4d90f396b21ab849088f3cccc40ca67592c5ab382f6b88300",
+        "codex": null,
+        "source": null
+      }
+    },
+    "reference/asset-provenance.md": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "bba4ded60801481788038eccba6376ed1d89475805f28671b6e96e1328da572f",
+        "kimi": "bba4ded60801481788038eccba6376ed1d89475805f28671b6e96e1328da572f",
+        "codex": null,
+        "source": "bba4ded60801481788038eccba6376ed1d89475805f28671b6e96e1328da572f"
+      }
+    },
+    "reference/blender.md": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "a8eca667700432e6c77614bd72b0a4664ff880b8cd35d19e142076dbcecf9128",
+        "kimi": "a8eca667700432e6c77614bd72b0a4664ff880b8cd35d19e142076dbcecf9128",
+        "codex": null,
+        "source": "a8eca667700432e6c77614bd72b0a4664ff880b8cd35d19e142076dbcecf9128"
+      }
+    },
+    "reference/design-rules.md": {
+      "role": "adapted",
+      "reason": "Справочники BASE и добавления Kimi. Codex использует общий BASE и собственную папку references.",
+      "content_sha256": {
+        "claude": "cf8bb1c571cff4c62b63804785ea3ba61f14334a0bd45a94b961fcd52cc3b305",
+        "kimi": "cf322da087e7a3ce06dd08f5d07c4b363153aa6b13d9388a3f37e59dd5c87512",
+        "codex": null,
+        "source": "cf8bb1c571cff4c62b63804785ea3ba61f14334a0bd45a94b961fcd52cc3b305"
+      }
+    },
+    "reference/figkit.md": {
+      "role": "kimi-only",
+      "reason": "Файл предназначен для локальной установки Kimi.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": "bef02fbebb98f97009f151f284e10b4d07e4b7a2138f9110887a9a94b26133bd",
+        "codex": null,
+        "source": null
+      }
+    },
+    "reference/format-preflight.md": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "2b6e26f9290ec1ff4b1a3eeef996e2e2e656c6e706773e8aa1e94cef40e4c866",
+        "kimi": "2b6e26f9290ec1ff4b1a3eeef996e2e2e656c6e706773e8aa1e94cef40e4c866",
+        "codex": null,
+        "source": "2b6e26f9290ec1ff4b1a3eeef996e2e2e656c6e706773e8aa1e94cef40e4c866"
+      }
+    },
+    "reference/miniatures-a1-02-pla.md": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "54bc7ae86f6fb335bb7c438e638af6abe90df8869963a6a9ab18d09e2d88e163",
+        "kimi": "54bc7ae86f6fb335bb7c438e638af6abe90df8869963a6a9ab18d09e2d88e163",
+        "codex": null,
+        "source": "54bc7ae86f6fb335bb7c438e638af6abe90df8869963a6a9ab18d09e2d88e163"
+      }
+    },
+    "reference/model-code-rules.md": {
+      "role": "adapted",
+      "reason": "Справочники BASE и добавления Kimi. Codex использует общий BASE и собственную папку references.",
+      "content_sha256": {
+        "claude": "23c5f6a19f103f5c2a0d6f7fda56bd216b09fd49327d0e392a29afaed0534a8b",
+        "kimi": "6666e72ecb06c32febdf6e40790b88004cee336d02c314bc83aca6037b5afc4c",
+        "codex": null,
+        "source": "23c5f6a19f103f5c2a0d6f7fda56bd216b09fd49327d0e392a29afaed0534a8b"
+      }
+    },
+    "reference/pitfalls.md": {
+      "role": "adapted",
+      "reason": "Справочники BASE и добавления Kimi. Codex использует общий BASE и собственную папку references.",
+      "content_sha256": {
+        "claude": "45cde61fe54a477296549f6c544e9456cdda88f17ed929507564960e9a8bddbc",
+        "kimi": "240da24e19f58f241acc54eb097796e13fa163630f3a59ab896e9961b3ee6072",
+        "codex": null,
+        "source": "54c8d7a2d4d666aacafa5fe3afcb1c96be2d12c9bc275188b48dc14475dfd158"
+      }
+    },
+    "reference/reference-coverage.md": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "0ffb0d707b9f713fed1020b613841a3336b44b6b3528db606a34d7a5a0383c25",
+        "kimi": "0ffb0d707b9f713fed1020b613841a3336b44b6b3528db606a34d7a5a0383c25",
+        "codex": null,
+        "source": "0ffb0d707b9f713fed1020b613841a3336b44b6b3528db606a34d7a5a0383c25"
+      }
+    },
+    "reference/session-learning.md": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "42caf4498d9f10ea11e8ef8cfe8e285f37780c0b3b5cb3567be4f9f6c95db29a",
+        "kimi": "42caf4498d9f10ea11e8ef8cfe8e285f37780c0b3b5cb3567be4f9f6c95db29a",
+        "codex": null,
+        "source": "42caf4498d9f10ea11e8ef8cfe8e285f37780c0b3b5cb3567be4f9f6c95db29a"
+      }
+    },
+    "reference/slice-profile.md": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "4de0eea707984f8bb77e8d241cb2c0d675d885e104c1bd7d497d81c19b7ea99e",
+        "kimi": "4de0eea707984f8bb77e8d241cb2c0d675d885e104c1bd7d497d81c19b7ea99e",
+        "codex": null,
+        "source": "4de0eea707984f8bb77e8d241cb2c0d675d885e104c1bd7d497d81c19b7ea99e"
+      }
+    },
+    "reference/stages.md": {
+      "role": "adapted",
+      "reason": "Справочники BASE и добавления Kimi. Codex использует общий BASE и собственную папку references.",
+      "content_sha256": {
+        "claude": "4582021f3d205e2bb1a017ecf6b8ec2ee40e0287e2362e880800ef39bae45d8d",
+        "kimi": "990f00e8e1f7a520d41e93c287fd8317fa1bd2b14baa4ca762fb0c1fc1e470ef",
+        "codex": null,
+        "source": "4582021f3d205e2bb1a017ecf6b8ec2ee40e0287e2362e880800ef39bae45d8d"
+      }
+    },
+    "reference/vision.md": {
+      "role": "adapted",
+      "reason": "Справочники BASE и добавления Kimi. Codex использует общий BASE и собственную папку references.",
+      "content_sha256": {
+        "claude": "2e4cf289d03074e2db9632ea09ceffa9f39754f7d22a61341c85dc1e29e00280",
+        "kimi": "e0ef9674404a59cae2d0ff2699e43234c4bffcb043109df4eb1e2b4408141375",
+        "codex": null,
+        "source": "046104fc3ba9585a762a76dade28a32fde9358367f555359389c38a49e095ce1"
+      }
+    },
+    "references/figurine-work.md": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "9cc4f199cb8cbfb06cd4788269b8fc37c26a92de3ac7cb2fb777f34e8ae8055c",
+        "source": null
+      }
+    },
+    "references/mesh-work.md": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "a741afe8cfd1a76893f360c6707a37df8908449fa5ebc58615f670ab33803f74",
+        "source": null
+      }
+    },
+    "references/print-preparation.md": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "eb477cdad3635476f7ffefedce0a88efb417e164e9c848c25426ccd8e142fc6c",
+        "source": null
+      }
+    },
+    "references/print-settings-core.md": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "34669599c9b51d78f5f7646d51aac86fc9f07241fae5214c66eb519066c415e9",
+        "source": null
+      }
+    },
+    "references/print-settings-ref.md": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "c65eaa271b535569860c51d09801e3392a71a91dd6604e1aba610834acfff98d",
+        "source": null
+      }
+    },
+    "references/print-settings.md": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "202aed4cbe84c1392674ba5df9c909d5634eb9f72fb75dd29dbf3c95d922c21f",
+        "source": null
+      }
+    },
+    "references/recipe-catalog.md": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "ed6e2a5b9000fbb39063b153979c2ded960f198f50ebd7569bc08774c74aac06",
+        "source": null
+      }
+    },
+    "references/spec-check.md": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "b99103aded7a371fe373390123dce3bb72aedfccd9393ddf1f595fe984dc71d7",
+        "source": null
+      }
+    },
+    "references/stages.md": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "4582021f3d205e2bb1a017ecf6b8ec2ee40e0287e2362e880800ef39bae45d8d",
+        "source": null
+      }
+    },
+    "references/strength-check.md": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "194ca65be0dc06b02641a466fe9fd14df9308c31178ee5f9a30d00df0ceead9f",
+        "source": null
+      }
+    },
+    "scripts/asset_manifest.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "62f145afd2010f2dc88fb6563fbfcaf3fa5778179ebfae3e196e8c960ac3ec4d",
+        "kimi": "62f145afd2010f2dc88fb6563fbfcaf3fa5778179ebfae3e196e8c960ac3ec4d",
+        "codex": null,
+        "source": "62f145afd2010f2dc88fb6563fbfcaf3fa5778179ebfae3e196e8c960ac3ec4d"
+      }
+    },
+    "scripts/bd_kit.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "896f3cfb50d83c5dd59a228f9c0d1fa78e347931c77aca00f7d942e3691d2135",
+        "kimi": "896f3cfb50d83c5dd59a228f9c0d1fa78e347931c77aca00f7d942e3691d2135",
+        "codex": null,
+        "source": "896f3cfb50d83c5dd59a228f9c0d1fa78e347931c77aca00f7d942e3691d2135"
+      }
+    },
+    "scripts/blender_kit.py": {
+      "role": "adapted",
+      "reason": "Зафиксированные варианты инструментов Blender и разрезов в BASE. Сравнивать поведение в своей установке.",
+      "content_sha256": {
+        "claude": "7debc87bf87dd3a9464e880a060d336a970ed6fdf658d6dbc59a2aecb3225a4f",
+        "kimi": "b3a4f05eeca67217b294946b06cc5447254560d2eecf82de8d40856bc9ad66a1",
+        "codex": null,
+        "source": "7debc87bf87dd3a9464e880a060d336a970ed6fdf658d6dbc59a2aecb3225a4f"
+      }
+    },
+    "scripts/blender_run.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "609f26c1b1b3f17d48d72c6adeec009de2d247bc3abde5ee5818cb98dca43960",
+        "kimi": "609f26c1b1b3f17d48d72c6adeec009de2d247bc3abde5ee5818cb98dca43960",
+        "codex": null,
+        "source": "609f26c1b1b3f17d48d72c6adeec009de2d247bc3abde5ee5818cb98dca43960"
+      }
+    },
+    "scripts/blender_views.py": {
+      "role": "adapted",
+      "reason": "Зафиксированные варианты инструментов Blender и разрезов в BASE. Сравнивать поведение в своей установке.",
+      "content_sha256": {
+        "claude": "69d9afa3a2edb60d1f98d64a0d896aaeb041363230789527e0df6cfb65e6e702",
+        "kimi": "9d076640e985422fd32b1cb57aa7fd76bc80d9b1dbc98e10cb13bcf7cf53a80f",
+        "codex": null,
+        "source": "69d9afa3a2edb60d1f98d64a0d896aaeb041363230789527e0df6cfb65e6e702"
+      }
+    },
+    "scripts/check_fit.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "f8b38896aac94fd24e95e17e4792e66773b5c343460bda492cf1c4d2dfc30f0b",
+        "kimi": "f8b38896aac94fd24e95e17e4792e66773b5c343460bda492cf1c4d2dfc30f0b",
+        "codex": null,
+        "source": "f8b38896aac94fd24e95e17e4792e66773b5c343460bda492cf1c4d2dfc30f0b"
+      }
+    },
+    "scripts/compare_ref.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "1066a71d30e39c7230709a05ae1154f3a852d4bc926dea36d2fd00155f0c8bb7",
+        "kimi": "1066a71d30e39c7230709a05ae1154f3a852d4bc926dea36d2fd00155f0c8bb7",
+        "codex": null,
+        "source": "1066a71d30e39c7230709a05ae1154f3a852d4bc926dea36d2fd00155f0c8bb7"
+      }
+    },
+    "scripts/detail_sheet.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "527349a85081a666467585328badf2e5dfc825fe088b9857ad15ff573816e807",
+        "kimi": "527349a85081a666467585328badf2e5dfc825fe088b9857ad15ff573816e807",
+        "codex": null,
+        "source": "527349a85081a666467585328badf2e5dfc825fe088b9857ad15ff573816e807"
+      }
+    },
+    "scripts/find_recipe.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "df61186c73e5899358624f5438942f17585b415fd493ac7fb67f9b60b2d198ab",
+        "source": null
+      }
+    },
+    "scripts/format_preflight.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "6e54ddf22fafa1b4e9822a19ed151bb7466c8ea94d8fcf72a1377d8fb0de97fd",
+        "kimi": "6e54ddf22fafa1b4e9822a19ed151bb7466c8ea94d8fcf72a1377d8fb0de97fd",
+        "codex": null,
+        "source": "6e54ddf22fafa1b4e9822a19ed151bb7466c8ea94d8fcf72a1377d8fb0de97fd"
+      }
+    },
+    "scripts/geo_report.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "659f7fe17576a11d689d1b29cd3c578aa6da8410af8b3fbf2b6ce5ab4592dc00",
+        "source": null
+      }
+    },
+    "scripts/head_graft.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "cdd2d95db918fc8144e2454d29621ab2103ec76c5b6f6f9cea2335a996995520",
+        "kimi": "cdd2d95db918fc8144e2454d29621ab2103ec76c5b6f6f9cea2335a996995520",
+        "codex": null,
+        "source": "cdd2d95db918fc8144e2454d29621ab2103ec76c5b6f6f9cea2335a996995520"
+      }
+    },
+    "scripts/image_to_mesh.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "ca343a437f7d9eb52615f083119191759312a41f81af8808b4300526bc1a229b",
+        "kimi": "ca343a437f7d9eb52615f083119191759312a41f81af8808b4300526bc1a229b",
+        "codex": null,
+        "source": "ca343a437f7d9eb52615f083119191759312a41f81af8808b4300526bc1a229b"
+      }
+    },
+    "scripts/mesh_graft.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "a81e2f6833788f643d9bf270bee56bf817ba9552d53a8f8ac7746853000ed27e",
+        "kimi": "a81e2f6833788f643d9bf270bee56bf817ba9552d53a8f8ac7746853000ed27e",
+        "codex": null,
+        "source": "a81e2f6833788f643d9bf270bee56bf817ba9552d53a8f8ac7746853000ed27e"
+      }
+    },
+    "scripts/plate_layout.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "a2744d3dc84aabc025a97c7ebcda56b91a1f232a6a4b7c199c74ab52f4a03bf3",
+        "kimi": "a2744d3dc84aabc025a97c7ebcda56b91a1f232a6a4b7c199c74ab52f4a03bf3",
+        "codex": null,
+        "source": "a2744d3dc84aabc025a97c7ebcda56b91a1f232a6a4b7c199c74ab52f4a03bf3"
+      }
+    },
+    "scripts/prepare_for_print.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "157a9b117db9850b3ed38f09e976c7f3d1526c3e23306525d550b5773cce3b2c",
+        "source": null
+      }
+    },
+    "scripts/print_keys.json": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "7db41238b75799a53e4b6739688d2031ea9bfc03b675ddbd1bb0281d108eb093",
+        "source": null
+      }
+    },
+    "scripts/print_settings.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "8823498d5ebcd5363fc86b767eff7e671e3716658bd29cb37d8c4a2feacce4b8",
+        "source": null
+      }
+    },
+    "scripts/printable_mcp.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "4416612ae251d60a44b2f14159a93c8fbc5a0a58542809dcc137c5ae1733a94d",
+        "source": null
+      }
+    },
+    "scripts/printable_runtime.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "83ad2c416dc55f0c1adc9b59a9158afb3e143eea3f6002b0ca1b84ba92e07daa",
+        "source": null
+      }
+    },
+    "scripts/printable_worker.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "1ef0e8a0d72051f6f29638900e0e84875a24245df975405f65b5e240cda0d772",
+        "source": null
+      }
+    },
+    "scripts/recipe_index.json": {
+      "role": "generated",
+      "reason": "Локальный индекс рецептов Codex. Свежесть проверяется отдельно.",
+      "present": [
+        "codex"
+      ]
+    },
+    "scripts/ref_zoom.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "3432ce021eea8f294f584a34dca750e8448464c10da3a7af78c3e0c59aacb5b8",
+        "kimi": "3432ce021eea8f294f584a34dca750e8448464c10da3a7af78c3e0c59aacb5b8",
+        "codex": null,
+        "source": "3432ce021eea8f294f584a34dca750e8448464c10da3a7af78c3e0c59aacb5b8"
+      }
+    },
+    "scripts/reference_coverage.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "aada6c65ea6ee309660a9cb77456c53cbafc79b7775de4279b9e08aa077be471",
+        "kimi": "aada6c65ea6ee309660a9cb77456c53cbafc79b7775de4279b9e08aa077be471",
+        "codex": null,
+        "source": "aada6c65ea6ee309660a9cb77456c53cbafc79b7775de4279b9e08aa077be471"
+      }
+    },
+    "scripts/render_ref.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "e0229b3a7fdd4db0117ec4c2b7a2a0ff370a9571a9b8e5f9e36960b04bcbe965",
+        "kimi": "e0229b3a7fdd4db0117ec4c2b7a2a0ff370a9571a9b8e5f9e36960b04bcbe965",
+        "codex": null,
+        "source": "e0229b3a7fdd4db0117ec4c2b7a2a0ff370a9571a9b8e5f9e36960b04bcbe965"
+      }
+    },
+    "scripts/requirements.txt": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "05136e2b7d93c972350b56a41ab3fa0f7eb679048fb1ef70e28586a9d43a2ef3",
+        "kimi": "05136e2b7d93c972350b56a41ab3fa0f7eb679048fb1ef70e28586a9d43a2ef3",
+        "codex": null,
+        "source": "05136e2b7d93c972350b56a41ab3fa0f7eb679048fb1ef70e28586a9d43a2ef3"
+      }
+    },
+    "scripts/run_stage.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "cc235eccdb2bbc70e0176c8ea210327ef45f8a25c424887970fdef7c3d882a25",
+        "source": null
+      }
+    },
+    "scripts/sand3d_examples.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "105e9caa3eee81e702a9bd827efc0aac3c95bbbe0d59d099b9e83a4716bfc3fc",
+        "kimi": "105e9caa3eee81e702a9bd827efc0aac3c95bbbe0d59d099b9e83a4716bfc3fc",
+        "codex": null,
+        "source": "105e9caa3eee81e702a9bd827efc0aac3c95bbbe0d59d099b9e83a4716bfc3fc"
+      }
+    },
+    "scripts/sdf_kit.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "9377ae65ed534c7504f4288bca67764f9d6cd65afb671e122e83af6e7535aaf4",
+        "kimi": "9377ae65ed534c7504f4288bca67764f9d6cd65afb671e122e83af6e7535aaf4",
+        "codex": null,
+        "source": "9377ae65ed534c7504f4288bca67764f9d6cd65afb671e122e83af6e7535aaf4"
+      }
+    },
+    "scripts/sections.py": {
+      "role": "adapted",
+      "reason": "Зафиксированные варианты инструментов Blender и разрезов в BASE. Сравнивать поведение в своей установке.",
+      "content_sha256": {
+        "claude": "48dcc97b6fbcffd87ff9f2a9b34e2eb85d3a943b6b7e60cba7d2c532370d85c7",
+        "kimi": "48dcc97b6fbcffd87ff9f2a9b34e2eb85d3a943b6b7e60cba7d2c532370d85c7",
+        "codex": null,
+        "source": "1d489e8b64418206266f08550261353e262dc6f51fa818591114032d091a7594"
+      }
+    },
+    "scripts/sharp_frames.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "0a184e986ff1318187ac208a5cab653eb6c784fcd9ab71e4737892a0b160e944",
+        "kimi": "0a184e986ff1318187ac208a5cab653eb6c784fcd9ab71e4737892a0b160e944",
+        "codex": null,
+        "source": "0a184e986ff1318187ac208a5cab653eb6c784fcd9ab71e4737892a0b160e944"
+      }
+    },
+    "scripts/slice_check.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "7d010605bf06ff809dc85e2cb65f8f95f11b63b9b76c312e6b22bc3b755cc784",
+        "kimi": "7d010605bf06ff809dc85e2cb65f8f95f11b63b9b76c312e6b22bc3b755cc784",
+        "codex": null,
+        "source": "7d010605bf06ff809dc85e2cb65f8f95f11b63b9b76c312e6b22bc3b755cc784"
+      }
+    },
+    "scripts/spec_check.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "08978739dde3dc928b4ef3783555e47c917839f67b6f416f598636c4bd231395",
+        "source": null
+      }
+    },
+    "scripts/strength_check.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "1600604e71b9d460ab6048fc8061434dc4b98f43b29f3c159cc55b623e4f1b5e",
+        "source": null
+      }
+    },
+    "scripts/test_efficiency.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "92ca009e8f32f74917223541490afd2402bf2939990c35973b6ca22d926c59f4",
+        "source": null
+      }
+    },
+    "scripts/test_find_recipe.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "5debf8aeb00ecca14db3e0837e4ce7a9211d362fdddd87302d1cc614f6ffc268",
+        "source": null
+      }
+    },
+    "scripts/test_geo_report.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "bbf22f4236c91ee5f86c9fa6399837203081c61185f31ed1c9e6ce9248269c54",
+        "source": null
+      }
+    },
+    "scripts/test_prepare_for_print.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "a20bc2b9a9de2a1b9c9a34ce5ea88635d9b6d01743031640f21d4fbc8173d50e",
+        "source": null
+      }
+    },
+    "scripts/test_print_settings.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "1c1dd35ac7c7e700403e95264b3939417932f4218cc4b90136292c638ee925c5",
+        "source": null
+      }
+    },
+    "scripts/test_run_stage.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "8be9a05f4b0272bab79325bc375742ccc1f7b8f1a1a28430ad60f79f583edf5c",
+        "source": null
+      }
+    },
+    "scripts/test_spec_check.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "ffe4d0fc706ca3e5d0b7bf4c174aa5eeb84081ce65a36b604638c368d036f099",
+        "source": null
+      }
+    },
+    "scripts/test_strength_check.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "985a26e586a68e945a3ca20892d3d33b25f6ddcc0b287efd7325e5bfbf0fe9ce",
+        "source": null
+      }
+    },
+    "scripts/test_validate.py": {
+      "role": "codex-only",
+      "reason": "Дополнение установленного Codex. Общая библиотека и Kimi используют свои рабочие маршруты.",
+      "content_sha256": {
+        "claude": null,
+        "kimi": null,
+        "codex": "df3995b369b9a51254516ddfca6cb271bcd5daabceb16f70f5b5864006ea6ecf",
+        "source": null
+      }
+    },
+    "scripts/thicken_thin.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "c4254968bedb857d5f5ced78e3049cdda887dd442b58bd74f805813143249a91",
+        "kimi": "c4254968bedb857d5f5ced78e3049cdda887dd442b58bd74f805813143249a91",
+        "codex": null,
+        "source": "c4254968bedb857d5f5ced78e3049cdda887dd442b58bd74f805813143249a91"
+      }
+    },
+    "scripts/threejs_to_stl.mjs": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "11d7236542d96ceeafea20404d4c6162a2bdc3947f3d3735f99be79f807a2828",
+        "kimi": "11d7236542d96ceeafea20404d4c6162a2bdc3947f3d3735f99be79f807a2828",
+        "codex": null,
+        "source": "11d7236542d96ceeafea20404d4c6162a2bdc3947f3d3735f99be79f807a2828"
+      }
+    },
+    "scripts/views_sheet.py": {
+      "role": "adapted",
+      "reason": "Зафиксированные варианты инструментов Blender и разрезов в BASE. Сравнивать поведение в своей установке.",
+      "content_sha256": {
+        "claude": "36f17b63ae85f1c91b31bafb79b2af88bafd2d910d85dcf099bad30c86ec6293",
+        "kimi": "fb2b4b5af3df4be926a7466e8e712f036525c15b321b6aa89a34868edb2a8edb",
+        "codex": null,
+        "source": "36f17b63ae85f1c91b31bafb79b2af88bafd2d910d85dcf099bad30c86ec6293"
+      }
+    },
+    "task-packs/cad.md": {
+      "role": "adapted",
+      "reason": "Инструкции учитывают разные пути, доступные инструменты и правила запуска агентов.",
+      "content_sha256": {
+        "claude": "5a661736000721ed943cff3d932287fcae1ef72fef4c5a266f08b986ebadfdb5",
+        "kimi": "5a661736000721ed943cff3d932287fcae1ef72fef4c5a266f08b986ebadfdb5",
+        "codex": "63fabe6da8aa89c70f8303da6111d1d71295008862856bc191d129bc088cf147",
+        "source": "5a661736000721ed943cff3d932287fcae1ef72fef4c5a266f08b986ebadfdb5"
+      }
+    },
+    "task-packs/core.md": {
+      "role": "adapted",
+      "reason": "Инструкции учитывают разные пути, доступные инструменты и правила запуска агентов.",
+      "content_sha256": {
+        "claude": "515e8dd76e59d1d604cac1c65115bd262d178565e0f0c207d027de10a66ab0a6",
+        "kimi": "515e8dd76e59d1d604cac1c65115bd262d178565e0f0c207d027de10a66ab0a6",
+        "codex": "2596273eca03e8b6740336c8fb44a47d78c2ecc758528c08079b66540fc4f2b8",
+        "source": "515e8dd76e59d1d604cac1c65115bd262d178565e0f0c207d027de10a66ab0a6"
+      }
+    },
+    "task-packs/figurine.md": {
+      "role": "adapted",
+      "reason": "Инструкции учитывают разные пути, доступные инструменты и правила запуска агентов.",
+      "content_sha256": {
+        "claude": "f525e1b486ce529a7ae6d16d64e1a8b58fe47687e50f29902dc620528b14096f",
+        "kimi": "f525e1b486ce529a7ae6d16d64e1a8b58fe47687e50f29902dc620528b14096f",
+        "codex": "f10cdca3af057f342ab898d3d44c052d7c2f3af5e8e33c9350a9b5d2776a2889",
+        "source": "f525e1b486ce529a7ae6d16d64e1a8b58fe47687e50f29902dc620528b14096f"
+      }
+    },
+    "task-packs/maintenance.md": {
+      "role": "adapted",
+      "reason": "Инструкции учитывают разные пути, доступные инструменты и правила запуска агентов.",
+      "content_sha256": {
+        "claude": "e681d0d4dc32f86d14db0b29c41738e3537cdac896613ecf2e8c08b10227586d",
+        "kimi": "e681d0d4dc32f86d14db0b29c41738e3537cdac896613ecf2e8c08b10227586d",
+        "codex": "d59ae5a0b79951adea88e3e947e935645d06470e9ba071882e249e06ccba7fe8",
+        "source": "e681d0d4dc32f86d14db0b29c41738e3537cdac896613ecf2e8c08b10227586d"
+      }
+    },
+    "task-packs/print.md": {
+      "role": "adapted",
+      "reason": "Инструкции учитывают разные пути, доступные инструменты и правила запуска агентов.",
+      "content_sha256": {
+        "claude": "cf57bc593be67dffe0a320a3606651e67964ac455bb356faba203bec267e5f2a",
+        "kimi": "cf57bc593be67dffe0a320a3606651e67964ac455bb356faba203bec267e5f2a",
+        "codex": "8af19d0d7099b7dae291a7d03f63df42291aab45fd214f4329f523cdfcfb3890",
+        "source": "cf57bc593be67dffe0a320a3606651e67964ac455bb356faba203bec267e5f2a"
+      }
+    },
+    "task-packs/reference.md": {
+      "role": "adapted",
+      "reason": "Инструкции учитывают разные пути, доступные инструменты и правила запуска агентов.",
+      "content_sha256": {
+        "claude": "d41e7a4e9200b6fc550bf9b0c34c37fc03d38138e7a7e628a762cf30c493587f",
+        "kimi": "d41e7a4e9200b6fc550bf9b0c34c37fc03d38138e7a7e628a762cf30c493587f",
+        "codex": "6c12875186905c51da13b213dfbd5629e1d30d4878827612478430c94f6799eb",
+        "source": "d41e7a4e9200b6fc550bf9b0c34c37fc03d38138e7a7e628a762cf30c493587f"
+      }
+    }
+  }
+}

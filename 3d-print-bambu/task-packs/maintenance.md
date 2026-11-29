@@ -14,6 +14,8 @@
 
 ## Тесты
 
+- Выбор раздела проверь на вымышленных запросах из `tests/skill_routing_cases.json` в каноническом репозитории. Команды Codex и разбор ответов Kimi описаны в `docs/skill-routing.md`.
+
 - Canonical BASE: из корня репозитория offline `uv run --offline --no-project --python 3.13 --with-requirements 3d-print-bambu/scripts/requirements.txt --with pytest --with rtree --with build123d --with duckdb python -m pytest tests 3d-print-bambu/scripts/test_skill_health.py --basetemp=<temp>`.
 - Kimi BASE: из корня навыка offline `uv run --offline --no-project --python 3.13 --with-requirements scripts/requirements.txt --with pytest --with rtree --with build123d --with duckdb python -m pytest --basetemp=<temp>`.
 - Codex: `scripts/skill_health.py test --figkit --json` - правильно разделяет figkit и printable Python-среды.

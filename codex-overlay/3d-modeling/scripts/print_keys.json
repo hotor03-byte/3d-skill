@@ -1,0 +1,687 @@
+{
+  "_about": "Белый список ключей настроек печати Bambu Studio. Менять можно только ключи из раздела keys. Диапазоны и перечисления сверены с профилями и таблицами строк Bambu Studio 02.09.02.62.",
+  "_meta": {
+    "studio_version_verified": "02.09.02.62",
+    "verified_on": "2026-11-26",
+    "types": "bool (0/1), int, float, percent (число 0-100 или строка '15%'), speed (мм/с), temp (градусы C), enum (строка); scope: process (по умолчанию) | filament | machine",
+    "keys_verified": "каждый ключ найден в профилях или в таблицах строк BambuStudio.dll"
+  },
+  "forbidden": {
+    "support_material_auto": "ключ PrusaSlicer/Orca, в Bambu Studio его нет (есть enable_support и support_type)",
+    "scarf_seam_placement": "в Bambu Studio ключа нет, шов настраивается seam_position и seam_slope_type",
+    "avoid_crossing_wall": "в Bambu Studio ключа нет, для этого есть reduce_crossing_wall",
+    "enable_adaptive_layer_height": "настройка только интерфейса, ключа профиля нет"
+  },
+  "bed_types": [
+    "Textured PEI Plate",
+    "Smooth PEI Plate",
+    "High Temp Plate",
+    "Engineering Plate",
+    "Cool Plate",
+    "Default Plate",
+    "Supertack Plate",
+    "3D Effect Plate"
+  ],
+  "nozzles": [
+    0.2,
+    0.4,
+    0.6,
+    0.8
+  ],
+  "keys": {
+    "layer_height": {
+      "type": "float",
+      "min": 0.04,
+      "max": 0.6,
+      "ui": "Процесс > Качество > Высота слоя"
+    },
+    "initial_layer_print_height": {
+      "type": "float",
+      "min": 0.1,
+      "max": 0.35,
+      "ui": "Процесс > Качество > Высота первого слоя"
+    },
+    "line_width": {
+      "type": "float",
+      "min": 0.1,
+      "max": 1.2,
+      "ui": "Процесс > Качество > Ширина линии"
+    },
+    "inner_wall_line_width": {
+      "type": "float",
+      "min": 0,
+      "max": 2,
+      "ui": "Процесс > Качество > Внутренняя стенка",
+      "note": "Studio отдельно отклоняет ширину линии выше 2.5 × диаметра сопла"
+    },
+    "initial_layer_line_width": {
+      "type": "float",
+      "min": 0.1,
+      "max": 1.5,
+      "ui": "Процесс > Качество > Ширина линии первого слоя"
+    },
+    "wall_loops": {
+      "type": "int",
+      "min": 0,
+      "max": 8,
+      "ui": "Процесс > Прочность > Стенки"
+    },
+    "wall_sequence": {
+      "type": "enum",
+      "enum": [
+        "inner/outer",
+        "outer/inner",
+        "inner-outer-inner"
+      ],
+      "ui": "Процесс > Прочность > Порядок стенок"
+    },
+    "wall_generator": {
+      "type": "enum",
+      "enum": [
+        "classic",
+        "arachne"
+      ],
+      "ui": "Процесс > Прочность > Генератор стенок"
+    },
+    "only_one_wall_top": {
+      "type": "bool",
+      "ui": "Процесс > Прочность > Только одна стенка на верхней поверхности"
+    },
+    "top_shell_layers": {
+      "type": "int",
+      "min": 0,
+      "max": 15,
+      "ui": "Процесс > Прочность > Верхние слои"
+    },
+    "bottom_shell_layers": {
+      "type": "int",
+      "min": 1,
+      "max": 15,
+      "ui": "Процесс > Прочность > Нижние слои"
+    },
+    "top_surface_pattern": {
+      "type": "enum",
+      "enum": [
+        "monotonicline",
+        "monotonic",
+        "alignedrectilinear",
+        "rectilinear",
+        "concentric",
+        "hilbertcurve",
+        "archimedeanchords",
+        "octagramspiral"
+      ],
+      "ui": "Процесс > Прочность > Рисунок верхней поверхности"
+    },
+    "bottom_surface_pattern": {
+      "type": "enum",
+      "enum": [
+        "monotonic",
+        "monotonicline",
+        "alignedrectilinear",
+        "rectilinear",
+        "concentric",
+        "hilbertcurve",
+        "archimedeanchords",
+        "octagramspiral"
+      ],
+      "ui": "Процесс > Прочность > Рисунок нижней поверхности"
+    },
+    "sparse_infill_density": {
+      "type": "percent",
+      "min": 0,
+      "max": 100,
+      "ui": "Процесс > Прочность > Плотность заполнения"
+    },
+    "sparse_infill_pattern": {
+      "type": "enum",
+      "enum": [
+        "grid",
+        "line",
+        "cubic",
+        "triangles",
+        "tri-hexagon",
+        "gyroid",
+        "honeycomb",
+        "adaptivecubic",
+        "alignedrectilinear",
+        "3dhoneycomb",
+        "concentric",
+        "zig-zag",
+        "crosshatch",
+        "zigzag",
+        "crosszag",
+        "lockedzag",
+        "2dlattice",
+        "lightning"
+      ],
+      "ui": "Процесс > Прочность > Рисунок заполнения"
+    },
+    "infill_wall_overlap": {
+      "type": "percent",
+      "min": 0,
+      "max": 50,
+      "ui": "Процесс > Прочность > Перекрытие заполнения и стенок"
+    },
+    "seam_position": {
+      "type": "enum",
+      "enum": [
+        "nearest",
+        "aligned",
+        "back",
+        "random"
+      ],
+      "ui": "Процесс > Прочность > Положение шва"
+    },
+    "seam_slope_type": {
+      "type": "enum",
+      "enum": [
+        "none"
+      ],
+      "soft": true,
+      "ui": "Процесс > Прочность > Наклонный шов (остальные значения выбрать в интерфейсе)"
+    },
+    "seam_slope_start_height": {
+      "type": "percent",
+      "min": 0,
+      "max": 100,
+      "soft": true
+    },
+    "seam_slope_gap": {
+      "type": "float",
+      "min": 0,
+      "max": 1,
+      "soft": true
+    },
+    "reduce_crossing_wall": {
+      "type": "bool",
+      "ui": "Процесс > Прочность > Уменьшить пересечение стенок"
+    },
+    "outer_wall_speed": {
+      "type": "speed",
+      "min": 5,
+      "max": 500,
+      "ui": "Процесс > Скорость > Наружная стенка"
+    },
+    "inner_wall_speed": {
+      "type": "speed",
+      "min": 5,
+      "max": 500,
+      "ui": "Процесс > Скорость > Внутренняя стенка"
+    },
+    "sparse_infill_speed": {
+      "type": "speed",
+      "min": 5,
+      "max": 500,
+      "ui": "Процесс > Скорость > Заполнение"
+    },
+    "top_surface_speed": {
+      "type": "speed",
+      "min": 5,
+      "max": 500
+    },
+    "support_speed": {
+      "type": "speed",
+      "min": 5,
+      "max": 500
+    },
+    "support_interface_speed": {
+      "type": "speed",
+      "min": 5,
+      "max": 500
+    },
+    "overhang_1_4_speed": {
+      "type": "speed",
+      "min": 0,
+      "max": 500
+    },
+    "overhang_2_4_speed": {
+      "type": "speed",
+      "min": 0,
+      "max": 500
+    },
+    "overhang_3_4_speed": {
+      "type": "speed",
+      "min": 0,
+      "max": 500
+    },
+    "overhang_4_4_speed": {
+      "type": "speed",
+      "min": 0,
+      "max": 500
+    },
+    "enable_overhang_speed": {
+      "type": "bool",
+      "ui": "Процесс > Скорость > Замедление на навесах"
+    },
+    "bridge_speed": {
+      "type": "speed",
+      "min": 5,
+      "max": 500
+    },
+    "bridge_flow": {
+      "type": "float",
+      "min": 0.5,
+      "max": 1.5
+    },
+    "thick_bridges": {
+      "type": "bool",
+      "ui": "Процесс > Прочность > Толстые мосты"
+    },
+    "max_bridge_length": {
+      "type": "float",
+      "min": 0,
+      "max": 1000,
+      "ui": "Процесс > Поддержка > Макс. длина моста",
+      "note": "только для tree: мосты короче этого значения не подпираются; в профиле 0 (подпираются все); на normal не действует (замер на слайсере 02.09.02.62)"
+    },
+    "bridge_no_support": {
+      "type": "float",
+      "min": 0,
+      "max": 1000,
+      "note": "только для normal: 1 - не подпирать мосты любой длины; в замере уменьшил опору и под консолью"
+    },
+    "ironing_type": {
+      "type": "enum",
+      "enum": [
+        "no ironing",
+        "top",
+        "topmost",
+        "topbottom",
+        "all"
+      ],
+      "soft": true,
+      "ui": "Процесс > Прочность > Разглаживание (значения, кроме 'no ironing', сверить в интерфейсе)"
+    },
+    "ironing_flow": {
+      "type": "percent",
+      "min": 0,
+      "max": 100
+    },
+    "ironing_spacing": {
+      "type": "float",
+      "min": 0,
+      "max": 1.5
+    },
+    "ironing_speed": {
+      "type": "speed",
+      "min": 5,
+      "max": 200
+    },
+    "elefant_foot_compensation": {
+      "type": "float",
+      "min": 0,
+      "max": 1
+    },
+    "xy_hole_compensation": {
+      "type": "float",
+      "min": -1,
+      "max": 1
+    },
+    "xy_contour_compensation": {
+      "type": "float",
+      "min": -1,
+      "max": 1
+    },
+    "enable_support": {
+      "type": "bool",
+      "ui": "Процесс > Поддержка > Включить поддержку"
+    },
+    "support_type": {
+      "type": "enum",
+      "enum": [
+        "normal(auto)",
+        "tree(auto)",
+        "normal(manual)",
+        "tree(manual)"
+      ],
+      "ui": "Процесс > Поддержка > Тип"
+    },
+    "support_style": {
+      "type": "enum",
+      "enum": [
+        "default",
+        "grid",
+        "snug",
+        "tree_slim",
+        "tree_strong",
+        "tree_hybrid",
+        "tree_organic"
+      ],
+      "ui": "Процесс > Поддержка > Стиль"
+    },
+    "support_threshold_angle": {
+      "type": "int",
+      "min": 1,
+      "max": 89,
+      "ui": "Процесс > Поддержка > Порог нависания"
+    },
+    "support_on_build_plate_only": {
+      "type": "bool",
+      "ui": "Процесс > Поддержка > Только на столе"
+    },
+    "support_critical_regions_only": {
+      "type": "bool",
+      "soft": true
+    },
+    "support_top_z_distance": {
+      "type": "float",
+      "min": 0,
+      "max": 1
+    },
+    "support_bottom_z_distance": {
+      "type": "float",
+      "min": 0,
+      "max": 1
+    },
+    "support_object_xy_distance": {
+      "type": "float",
+      "min": 0,
+      "max": 5
+    },
+    "support_interface_top_layers": {
+      "type": "int",
+      "min": 0,
+      "max": 6
+    },
+    "support_interface_bottom_layers": {
+      "type": "int",
+      "min": 0,
+      "max": 6
+    },
+    "support_interface_spacing": {
+      "type": "float",
+      "min": 0,
+      "max": 2
+    },
+    "support_interface_pattern": {
+      "type": "enum",
+      "enum": [
+        "auto",
+        "rectilinear",
+        "concentric",
+        "rectilinear_interlaced",
+        "grid"
+      ]
+    },
+    "support_base_pattern": {
+      "type": "enum",
+      "enum": [
+        "default",
+        "rectilinear",
+        "rectilinear-grid",
+        "hollow",
+        "honeycomb",
+        "lightning"
+      ]
+    },
+    "support_base_pattern_spacing": {
+      "type": "float",
+      "min": 0.1,
+      "max": 10
+    },
+    "tree_support_branch_angle": {
+      "type": "int",
+      "min": 1,
+      "max": 89,
+      "ui": "Процесс > Поддержка > Угол ветвей"
+    },
+    "tree_support_branch_diameter": {
+      "type": "float",
+      "min": 0.2,
+      "max": 25,
+      "ui": "Процесс > Поддержка > Диаметр ветвей"
+    },
+    "tree_support_branch_distance": {
+      "type": "float",
+      "min": 0.1,
+      "max": 50
+    },
+    "raft_layers": {
+      "type": "int",
+      "min": 0,
+      "max": 20
+    },
+    "raft_first_layer_density": {
+      "type": "percent",
+      "min": 0,
+      "max": 100,
+      "soft": true
+    },
+    "raft_expansion": {
+      "type": "float",
+      "min": 0,
+      "max": 20,
+      "soft": true
+    },
+    "brim_type": {
+      "type": "enum",
+      "enum": [
+        "no_brim",
+        "outer_only",
+        "inner_only",
+        "outer_and_inner",
+        "auto_brim",
+        "brim_ears"
+      ],
+      "ui": "Процесс > Кайма > Тип"
+    },
+    "brim_width": {
+      "type": "float",
+      "min": 0,
+      "max": 50,
+      "ui": "Процесс > Кайма > Ширина"
+    },
+    "brim_object_gap": {
+      "type": "float",
+      "min": 0,
+      "max": 2
+    },
+    "print_sequence": {
+      "type": "enum",
+      "enum": [
+        "by layer",
+        "by object"
+      ]
+    },
+    "spiral_mode": {
+      "type": "bool",
+      "ui": "Процесс > Прочность > Спиральный режим (ваза)"
+    },
+    "detect_thin_wall": {
+      "type": "bool",
+      "ui": "Процесс > Прочность > Обнаруживать тонкие стенки"
+    },
+    "precise_z_height": {
+      "type": "bool",
+      "soft": true
+    },
+    "fuzzy_skin": {
+      "type": "enum",
+      "enum": [
+        "none",
+        "painted"
+      ],
+      "soft": true
+    },
+    "fuzzy_skin_point_distance": {
+      "type": "float",
+      "min": 0.1,
+      "max": 5
+    },
+    "fuzzy_skin_thickness": {
+      "type": "float",
+      "min": 0.1,
+      "max": 2
+    },
+    "prime_tower_width": {
+      "type": "float",
+      "min": 10,
+      "max": 300
+    },
+    "flush_multiplier": {
+      "type": "float",
+      "min": 0,
+      "max": 3,
+      "soft": true
+    },
+    "flush_into_infill": {
+      "type": "bool",
+      "soft": true
+    },
+    "flush_into_support": {
+      "type": "bool",
+      "soft": true
+    },
+    "enable_prime_tower": {
+      "type": "bool"
+    },
+    "nozzle_temperature": {
+      "scope": "filament",
+      "type": "temp",
+      "min": 150,
+      "max": 320
+    },
+    "nozzle_temperature_initial_layer": {
+      "scope": "filament",
+      "type": "temp",
+      "min": 150,
+      "max": 320
+    },
+    "hot_plate_temp": {
+      "scope": "filament",
+      "type": "temp",
+      "min": 0,
+      "max": 120
+    },
+    "hot_plate_temp_initial_layer": {
+      "scope": "filament",
+      "type": "temp",
+      "min": 0,
+      "max": 120
+    },
+    "textured_plate_temp": {
+      "scope": "filament",
+      "type": "temp",
+      "min": 0,
+      "max": 120
+    },
+    "textured_plate_temp_initial_layer": {
+      "scope": "filament",
+      "type": "temp",
+      "min": 0,
+      "max": 120
+    },
+    "cool_plate_temp": {
+      "scope": "filament",
+      "type": "temp",
+      "min": 0,
+      "max": 120
+    },
+    "cool_plate_temp_initial_layer": {
+      "scope": "filament",
+      "type": "temp",
+      "min": 0,
+      "max": 120
+    },
+    "filament_max_volumetric_speed": {
+      "scope": "filament",
+      "type": "float",
+      "min": 0.05,
+      "max": 200
+    },
+    "filament_flow_ratio": {
+      "scope": "filament",
+      "type": "float",
+      "min": 0.5,
+      "max": 1.5
+    },
+    "filament_density": {
+      "scope": "filament",
+      "type": "float",
+      "min": 0.5,
+      "max": 3
+    },
+    "retraction_length": {
+      "scope": "machine",
+      "type": "float",
+      "min": 0,
+      "max": 5
+    },
+    "retraction_speed": {
+      "scope": "machine",
+      "type": "speed",
+      "min": 5,
+      "max": 500
+    },
+    "fan_cooling_layer_time": {
+      "scope": "filament",
+      "type": "float",
+      "min": 0,
+      "max": 60
+    },
+    "close_fan_the_first_x_layers": {
+      "scope": "filament",
+      "type": "int",
+      "min": 0,
+      "max": 10
+    },
+    "full_fan_speed_layer": {
+      "scope": "filament",
+      "type": "int",
+      "min": 0,
+      "max": 10
+    },
+    "fan_max_speed": {
+      "scope": "filament",
+      "type": "percent",
+      "min": 0,
+      "max": 100
+    },
+    "fan_min_speed": {
+      "scope": "filament",
+      "type": "percent",
+      "min": 0,
+      "max": 100
+    },
+    "slow_down_layer_time": {
+      "scope": "filament",
+      "type": "float",
+      "min": 0,
+      "max": 60
+    },
+    "slow_down_min_speed": {
+      "scope": "filament",
+      "type": "speed",
+      "min": 1,
+      "max": 500
+    },
+    "additional_cooling_fan_speed": {
+      "scope": "filament",
+      "type": "percent",
+      "min": 0,
+      "max": 100
+    },
+    "enable_overhang_bridge_fan": {
+      "scope": "filament",
+      "type": "bool"
+    },
+    "overhang_fan_speed": {
+      "scope": "filament",
+      "type": "percent",
+      "min": 0,
+      "max": 100
+    },
+    "overhang_fan_threshold": {
+      "scope": "filament",
+      "type": "percent",
+      "min": 0,
+      "max": 100
+    },
+    "internal_solid_infill_speed": {
+      "type": "speed",
+      "min": 5,
+      "max": 500
+    }
+  }
+}

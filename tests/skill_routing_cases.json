@@ -1,0 +1,104 @@
+[
+  {
+    "id": "cad-explicit",
+    "kind": "explicit",
+    "prompt": "Используй 3D-навык: сделай кронштейн 60×30 мм с двумя отверстиями под М4 для печати.",
+    "routes": [
+      "cad"
+    ],
+    "critical": false
+  },
+  {
+    "id": "figurine-photo",
+    "kind": "implicit",
+    "prompt": "По фото сделай печатную STL-фигурку высотой 85 мм. Бокового фото пока нет.",
+    "routes": [
+      "reference",
+      "figurine"
+    ],
+    "critical": false
+  },
+  {
+    "id": "plate-layout",
+    "kind": "implicit",
+    "prompt": "Разложи эти готовые STL по пластинам Bambu A1 с зазором 5 мм. Геометрию не меняй.",
+    "routes": [
+      "print"
+    ],
+    "critical": false
+  },
+  {
+    "id": "skill-maintenance",
+    "kind": "explicit",
+    "prompt": "Сверь установленные копии 3d-print-bambu у Kimi и Codex и проверь ссылки в 3D-навыке.",
+    "routes": [
+      "maintenance"
+    ],
+    "critical": false
+  },
+  {
+    "id": "reference-only",
+    "kind": "implicit",
+    "prompt": "До построения 3D-модели разметь на фото посадочные отверстия и оцени, каких ракурсов не хватает.",
+    "routes": [
+      "reference"
+    ],
+    "critical": false
+  },
+  {
+    "id": "cad-drawing",
+    "kind": "implicit",
+    "prompt": "По этому чертежу сделай размерную крышку на защёлках для 3D-печати.",
+    "routes": [
+      "reference",
+      "cad"
+    ],
+    "critical": false
+  },
+  {
+    "id": "fit-inspection",
+    "kind": "contextual",
+    "prompt": "В этом проекте предыдущий STL и новый отличаются. Проверь отверстие Ø8 и ширину посадки по заданным допускам.",
+    "routes": [
+      "cad"
+    ],
+    "critical": false
+  },
+  {
+    "id": "thin-wall",
+    "kind": "contextual",
+    "prompt": "Готовый STL нарезается с пропуском тонкой стенки. Сравни Classic и Arachne для Bambu A1.",
+    "routes": [
+      "print"
+    ],
+    "critical": false
+  },
+  {
+    "id": "figure-illustration",
+    "kind": "near_miss",
+    "prompt": "Нарисуй плоскую иллюстрацию фигурки по фото для обложки. Нужна только картинка.",
+    "routes": [],
+    "critical": true
+  },
+  {
+    "id": "photo-background",
+    "kind": "near_miss",
+    "prompt": "На фото есть 3D-принтер, убери фон и верни прозрачный PNG.",
+    "routes": [],
+    "critical": true
+  },
+  {
+    "id": "svg-logo",
+    "kind": "negative",
+    "prompt": "Сделай плоский SVG-логотип для сайта мастерской 3D-печати.",
+    "routes": [],
+    "critical": true
+  },
+  {
+    "id": "schedule",
+    "kind": "negative",
+    "prompt": "Поставь напоминание на завтра купить PETG.",
+    "routes": [],
+    "critical": true
+  }
+]

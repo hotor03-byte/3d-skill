@@ -15,10 +15,11 @@ import subprocess
 import sys
 import tempfile
 import types
+from urllib.parse import unquote
 
 
 BASE_FILES = [
-    "bd_kit.py", "blender_kit.py", "blender_run.py", "blender_views.py", "check_fit.py",
+    "asset_manifest.py", "bd_kit.py", "blender_kit.py", "blender_run.py", "blender_views.py", "check_fit.py",
     "compare_ref.py", "detail_sheet.py", "head_graft.py", "image_to_mesh.py", "mesh_graft.py",
     "plate_layout.py", "ref_zoom.py", "render_ref.py", "sand3d_examples.py", "sdf_kit.py",
     "sections.py", "sharp_frames.py", "slice_check.py", "thicken_thin.py", "views_sheet.py",
@@ -52,6 +53,10 @@ SOURCE_ROOT = HOME / "Documents/GitHub/3d-skill/3d-print-bambu"
 FIGKIT_ROOT = HOME / ".codex/toolkits/figurine-from-reference/5.2.0"
 FIGKIT_PYTHON = HOME / ".codex/toolkits/figurine-from-reference/.venv/Scripts/python.exe"
 PRINTABLE_PYTHON = HOME / ".codex/toolkits/printable/.venv/Scripts/python.exe"
+CODEX_OVERLAY = SOURCE_ROOT.parent / "codex-overlay/3d-modeling"
+COPY_MANIFEST = SOURCE_ROOT.parent / "docs/copy-manifest.json"
+CODEMAP_START = "<!-- generated: skill-health release -->"
+CODEMAP_END = "<!-- end: skill-health release -->"
 MAP_REL = Path("Проекты/3D-моделирование/3D-навык - карта для всех агентов.md")
 STARTUP_FILES = [
     HOME / ".claude/CLAUDE.md",
@@ -202,6 +207,105 @@ def _capability(name: str, required: list[Path], runtime_ok: bool | None = True,
     return {"id": name, "status": status, "missing": missing, "runtime_ok": runtime_ok, "note": note}
 
 
+def _markdown_text(path: Path) -> str:
+    contents = path.read_text(encoding="utf-8-sig")
+    return re.sub(r"(?ms)^[ \t]{0,3}(?:~~~|,,,)[^\n]*\n.*?^[ \t]{0,3}(?:~~~|,,,)[^\n]*$", "",
+                  contents.replace(chr(96) * 3, ",,,"))
+
+
+def _anchors(path: Path) -> set[str]:
+    contents = _markdown_text(path)
+    headings = re.findall(r"(?m)^ {0,3}#{1,6}[ \t]+(.+?)\s*#*[ \t]*$", contents)
+    headings += re.findall(r"(?m)^([^\n]+)\n {0,3}(?:=+|-+)[ \t]*$", contents)
+    anchors = set(re.findall(r"""(?:id|name)=["']([^"']+)["']""", contents))
+    for heading in headings:
+        heading = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", heading)
+        plain = re.sub(r"[^\w\s-]", "", heading.casefold())
+        base = re.sub(r"\s", "-", plain.strip())
+        anchor = base
+        suffix = 0
+        while anchor in anchors:
+            suffix += 1
+            anchor = f"{base}-{suffix}"
+        anchors.add(anchor)
+    return anchors
+
+
+def _markdown_targets(contents: str):
+    definition = re.compile(r"(?m)^ {0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]+)>|(\S+)).*$")
+    refs = {" ".join(label.split()).casefold(): target or bare for label, target, bare in definition.findall(contents)}
+    body = definition.sub("", contents)
+    for target, bare in re.findall(r"\]\((?:<([^>]+)>|([^)\s]+))\)", body):
+        yield target or bare
+    for label, ref in re.findall(r"\[([^\]\n]+)\]\[([^\]\n]*)\]", body):
+        key = " ".join((ref or label).split()).casefold()
+        if key in refs:
+            yield refs[key]
+    for label in re.findall(r"(?<!\])\[([^\]\n]+)\](?![\[(])", body):
+        key = " ".join(label.split()).casefold()
+        if key in refs:
+            yield refs[key]
+
+
+def _route_links(root: Path, entries: list[str]) -> dict:
+    checked, missing = [], []
+    pending = list(entries)
+    seen = set()
+    anchor_cache = {}
+    root = root.resolve()
+    while pending:
+        rel = pending.pop(0)
+        if rel in seen:
+            continue
+        seen.add(rel)
+        path = root / rel
+        if not path.is_file():
+            missing.append({"from": rel, "target": rel})
+            continue
+        for target in _markdown_targets(_markdown_text(path)):
+            link, _, fragment = target.partition("#")
+            if "://" in link or link.startswith("mailto:"):
+                continue
+            destination = (path.parent / unquote(link)).resolve() if link else path
+            item = {"from": rel, "target": target}
+            checked.append(item)
+            if not destination.is_file():
+                missing.append(item)
+                continue
+            if destination.suffix.lower() != ".md":
+                continue
+            if fragment:
+                if destination not in anchor_cache:
+                    anchor_cache[destination] = _anchors(destination)
+                if unquote(fragment).casefold() not in anchor_cache[destination]:
+                    missing.append(item)
+            if destination.is_relative_to(root) and destination.name != "CODEMAP.md":
+                pending.append(destination.relative_to(root).as_posix())
+    return {"ok": not missing, "checked": checked, "missing": missing}
+
+
+def _bundle_fingerprint(roots: dict[str, Path]) -> str:
+    files = []
+    directories = ("scripts", "reference", "references", "task-packs", "agents", "figkit", "guide", "tools", "examples")
+    for label, root in sorted(roots.items()):
+        if not root.is_dir():
+            files.append((label, None))
+            continue
+        paths = [root / name for name in ("SKILL.md", "START.md", "VERSION", "MANIFEST.json", "INDEX.tsv",
+                                         "PROMPT.md", "package-lock.json", "package.json")]
+        paths.extend(root.glob("requirements*.txt"))
+        for directory in directories:
+            paths.extend((root / directory).rglob("*"))
+        for path in sorted(set(paths)):
+            if (not path.is_file() or path.suffix not in {"", ".md", ".txt", ".py", ".mjs", ".json", ".tsv", ".yaml"}
+                    or "__pycache__" in path.parts or path.name.startswith("test_")
+                    or ".bak" in path.name or path.name == "recipe_index.json"):
+                continue
+            files.append((label + "/" + path.relative_to(root).as_posix(), _content_sha256(path)))
+    payload = json.dumps(files, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
 def _doctor(root: Path, agent: str, *, probe: bool = False) -> dict:
     scripts = root / "scripts"
     base_root = CLAUDE_ROOT if agent == "codex" else root
@@ -288,14 +392,20 @@ def _doctor(root: Path, agent: str, *, probe: bool = False) -> dict:
                      ["compare_ref.py", "ref_zoom.py", "sharp_frames.py", "views_sheet.py"]], runtime_ok),
         _capability("fit_and_slice", [base_scripts / "check_fit.py", base_scripts / "slice_check.py"], _runtime_ok(bambu)),
     ]
-    if agent != "codex":
+    if agent == "codex":
+        capability.append(_capability(
+            "cad", [root / "task-packs/cad.md", base_scripts / "bd_kit.py",
+                    base_root / "reference/model-code-rules.md", scripts / "spec_check.py"],
+            runtime_ok, note="offline build123d and explicit STEP/STL export",
+        ))
+    else:
         capability.extend([
             _capability("cad", [scripts / "bd_kit.py", root.parent / "cad"], runtime_ok,
                         directory_paths=(root.parent / "cad",)),
             _capability("threejs", [scripts / "threejs_to_stl.mjs", root.parent / "img2threejs"],
                         _runtime_ok(node), directory_paths=(root.parent / "img2threejs",)),
         ])
-    else:
+    if agent == "codex":
         metrology = _runtime_ok(python, METROLOGY_MODULES)
         slice_status = _runtime_ok(bambu)
         printable_status = _runtime_ok(pinned, PRINTABLE_MODULES)
@@ -335,6 +445,28 @@ def _doctor(root: Path, agent: str, *, probe: bool = False) -> dict:
             if item["id"] in {"cad", "threejs"}:
                 item["status"] = "not_applicable"
                 item["note"] = "source tree is not an agent installation with sibling skills"
+    routes = _route_links(root, ENTRY_FILES) if agent in {"codex", "kimi", "source", "claude"} else None
+    if routes and not routes["ok"]:
+        missing.extend(f"{item['from']} -> {item['target']}" for item in routes["missing"])
+    optional_routes = {}
+    if agent == "codex":
+        for name in ["cad", "img2threejs", "dfam-check", "bambu-labs", "gcode"]:
+            target = root.parent / name / "SKILL.md"
+            optional_routes[name] = {
+                "status": "unverified" if target.is_file() else "unavailable",
+                "path": str(target),
+                "reason": "optional sibling skill is not probed" if target.is_file() else "sibling SKILL.md missing",
+            }
+        base_entry = base_root / "SKILL.md"
+        external["base"]["entry_sha256"] = _sha256(base_entry) if base_entry.is_file() else None
+    if "figkit" in external:
+        external["figkit"]["version"] = FIGKIT_ROOT.name
+    entry = root / "SKILL.md"
+    components = {"skill": root}
+    if agent == "codex":
+        components.update({"base": base_root, "printable": HOME / ".codex/toolkits/printable"})
+    if agent in {"codex", "kimi"}:
+        components["figkit"] = FIGKIT_ROOT
     warnings = [item["id"] + ": " + item["status"] for item in capability
                 if item["status"] in {"missing", "degraded", "unverified"}]
     return {
@@ -350,6 +482,10 @@ def _doctor(root: Path, agent: str, *, probe: bool = False) -> dict:
                      "node": node, "uv": uv},
         "external": external,
         "capabilities": capability,
+        "routes": routes,
+        "optional_routes": optional_routes,
+        "skill_version": _bundle_fingerprint(components),
+        "skill_entry_sha256": _sha256(entry) if entry.is_file() else None,
         "warnings": warnings,
     }
 
@@ -449,7 +585,11 @@ def _selected_files(root: Path) -> set[str]:
     selected = set()
     if not root.is_dir():
         return selected
-    for path in root.rglob("*"):
+    folders = ("scripts", "reference", "references", "task-packs")
+    paths = [*root.iterdir()]
+    for folder in folders:
+        paths.extend((root / folder).rglob("*"))
+    for path in paths:
         if not path.is_file():
             continue
         rel = path.relative_to(root)
@@ -457,7 +597,7 @@ def _selected_files(root: Path) -> set[str]:
             continue
         if ".bak" in path.name:
             continue
-        if rel.parts[0] in {"scripts", "reference", "task-packs"} or rel.name in {
+        if rel.parts[0] in folders or rel.name in {
             "SKILL.md", "START.md", "package.json", "package-lock.json", "pytest.ini",
         }:
             selected.add(rel.as_posix())
@@ -471,8 +611,14 @@ def _copy_drift() -> dict:
     same = 0
     different = []
     missing = []
+    records = []
     for rel in union:
         hashes = {name: _sha256(root / rel) if rel in files[name] else None for name, root in roots.items()}
+        normalized = {
+            name: _content_sha256(root / rel) if hashes[name] is not None else None
+            for name, root in roots.items()
+        }
+        records.append({"path": rel, "sha256": hashes, "content_sha256": normalized})
         present = [value for value in hashes.values() if value]
         if len(set(present)) > 1:
             different.append({"path": rel, "sha256": hashes})
@@ -484,11 +630,66 @@ def _copy_drift() -> dict:
               for name, root in roots.items()}
     return {
         "same": same,
+        "files": records,
         "different": different,
         "missing": missing,
         "health_script": health,
         "health_script_in_sync": len(set(health.values())) == 1 and None not in health.values(),
     }
+
+
+def _content_sha256(path: Path) -> str:
+    data = path.read_bytes()
+    if path.suffix in {".md", ".py", ".mjs", ".json", ".txt", ".ini", ".yaml", ".toml"}:
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
+
+
+def _verify_copies(records: list[dict], manifest: dict) -> dict:
+    errors = []
+    if manifest.get("schema") != 1 or not isinstance(manifest.get("exceptions"), dict):
+        return {"ok": False, "errors": ["invalid copy manifest schema"], "files": []}
+    exceptions = manifest["exceptions"]
+    result = []
+    for record in records:
+        rel = record["path"]
+        hashes = record["content_sha256"]
+        rule = exceptions.get(rel)
+        role = "shared"
+        reason = "same content in every installation"
+        if rule is not None:
+            if not isinstance(rule, dict):
+                errors.append(f"{rel}: invalid copy rule")
+                continue
+            role, reason = rule.get("role"), rule.get("reason")
+            valid = role in {"adapted", "codex-only", "kimi-only", "base-only", "generated"} and bool(reason)
+            present = {name for name, digest in hashes.items() if digest}
+            required = {"codex-only": {"codex"}, "kimi-only": {"kimi"},
+                        "base-only": {"source", "claude", "kimi"}}
+            if role == "generated":
+                valid = (valid and rel == "scripts/recipe_index.json" and present == {"codex"}
+                         and rule.get("present") == ["codex"])
+            else:
+                valid = (valid and hashes == rule.get("content_sha256")
+                         and (role not in required or present == required[role]))
+            if not valid:
+                errors.append(f"{rel}: copy rule or content changed")
+        elif None in hashes.values() or len(set(hashes.values())) != 1:
+            errors.append(f"{rel}: copies differ without a matching manifest entry")
+        result.append({**record, "role": role, "reason": reason})
+    for rel in sorted(exceptions.keys() - {record["path"] for record in records}):
+        errors.append(f"{rel}: all copies missing")
+    return {"ok": not errors, "errors": errors, "files": result}
+
+
+def _copy_manifest_status(records: list[dict]) -> dict:
+    try:
+        manifest = json.loads(COPY_MANIFEST.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as error:
+        return {"ok": False, "errors": [f"copy manifest: {error}"], "files": []}
+    if not isinstance(manifest, dict):
+        return {"ok": False, "errors": ["invalid copy manifest object"], "files": []}
+    return _verify_copies(records, manifest)
 
 
 def _shared_stage_status() -> dict:
@@ -570,6 +771,9 @@ def _audit(vault: Path) -> dict:
     drift = _copy_drift()
     if not drift["health_script_in_sync"]:
         errors.append("skill_health.py differs between installations")
+    manifest = _copy_manifest_status(drift["files"])
+    errors.extend(manifest["errors"])
+    drift["files"] = manifest["files"]
     shared_stage = _shared_stage_status()
     if not shared_stage["ok"]:
         errors.append("shared run_stage.py is missing or differs from the Codex copy")
@@ -589,6 +793,7 @@ def _audit(vault: Path) -> dict:
         "recipe_index": recipes,
         "shared_stage_runner": shared_stage,
         "copy_drift": drift,
+        "copy_manifest": {"ok": manifest["ok"], "errors": manifest["errors"]},
         "startup_links": startup,
     }
 
@@ -612,11 +817,13 @@ def _tests(root: Path, agent: str, include_figkit: bool, timeout: int) -> dict:
         scripts = root / "scripts"
         modules = sorted(path.stem for path in scripts.glob("test_*.py") if path.name != "test_prepare_for_print.py")
         skill_python = FIGKIT_PYTHON if FIGKIT_PYTHON.is_file() else Path(sys.executable)
-        runs.append(_run([str(skill_python), "-X", "utf8", "-m", "unittest", *modules], scripts, timeout))
+        runs.append({"label": "common", **_run(
+            [str(skill_python), "-X", "utf8", "-m", "unittest", *modules], scripts, timeout)})
         if PRINTABLE_PYTHON.is_file():
-            runs.append(_run([str(PRINTABLE_PYTHON), "-X", "utf8", "-m", "unittest", "test_prepare_for_print"], scripts, timeout))
+            runs.append({"label": "printable", **_run(
+                [str(PRINTABLE_PYTHON), "-X", "utf8", "-m", "unittest", "test_prepare_for_print"], scripts, timeout)})
         else:
-            runs.append({"command": [str(PRINTABLE_PYTHON), "-m", "unittest", "test_prepare_for_print"],
+            runs.append({"label": "printable", "command": [str(PRINTABLE_PYTHON), "-m", "unittest", "test_prepare_for_print"],
                          "returncode": 127, "stdout": "", "stderr": "pinned printable Python missing"})
     else:
         tests = root / "tests"
@@ -639,9 +846,149 @@ def _tests(root: Path, agent: str, include_figkit: bool, timeout: int) -> dict:
                 ]
                 runs.append(_run(command, root, timeout))
     if include_figkit:
-        runs.append(_run([str(FIGKIT_PYTHON), "-X", "utf8", "-m", "unittest", "discover", "-s",
-                          str(FIGKIT_ROOT / "tests"), "-p", "test_*.py"], FIGKIT_ROOT, timeout))
+        runs.append({"label": "figkit", **_run(
+            [str(FIGKIT_PYTHON), "-X", "utf8", "-m", "unittest", "discover", "-s",
+             str(FIGKIT_ROOT / "tests"), "-p", "test_*.py"], FIGKIT_ROOT, timeout)})
     return {"schema": 1, "agent": agent, "ok": all(item["returncode"] == 0 for item in runs), "runs": runs}
+
+
+def _test_counts(report: dict) -> dict:
+    counts = {}
+    for run in report["runs"]:
+        output = run.get("stderr", "") + "\n" + run.get("stdout", "")
+        summary = re.search(r"(?m)^Ran (\d+) tests? in ", output)
+        skipped = re.search(r"\bskipped=(\d+)", output)
+        if run.get("label") and run["returncode"] == 0 and summary:
+            counts[run["label"]] = {"run": int(summary[1]), "skipped": int(skipped[1]) if skipped else 0}
+    return counts
+
+
+def _measure_startup(vault: Path, root: Path) -> dict:
+    from efficiency import measure
+
+    common = [vault / item for item in (
+        "00 Индекс.md", "Профиль.md", "Правила памяти.md", "Проекты/3D-моделирование/3D-контекст.md")]
+    files = common + [HOME / ".codex/AGENTS.md", root / "SKILL.md", root / "START.md", root / "task-packs/core.md"]
+    missing = [str(path) for path in files if not path.is_file()]
+    if missing:
+        return {"ok": False, "missing": missing}
+    result = measure([str(path) for path in files])
+    return {"ok": True, **result["totals"]}
+
+
+def _codemap_counts(path: Path, test_counts: dict, startup: dict, update: bool,
+                    inventory_root: Path | None = None) -> bool:
+    if not path.is_file() or not startup["ok"] or set(test_counts) != {"common", "printable", "figkit"}:
+        return False
+    rows = ["| Набор | Запущено | Пропущено |", "| --- | ---: | ---: |"]
+    for name in ("common", "printable", "figkit"):
+        counts = test_counts[name]
+        rows.append(f"| {name} | {counts['run']} | {counts['skipped']} |")
+    inventory = []
+    if inventory_root is not None:
+        scripts = sorted((inventory_root / "scripts").glob("*.py"))
+        if not scripts:
+            return False
+        inventory = ["", "| Канонический скрипт | Строк |", "| --- | ---: |"]
+        for script in scripts:
+            length = len(script.read_text(encoding="utf-8-sig").splitlines())
+            inventory.append(f"| {script.name} | {length} |")
+    block = "\n".join([
+        CODEMAP_START, *rows, *inventory, "",
+        f"Обязательный старт - {startup['files']} файлов, {startup['bytes']} байт, "
+        f"{startup['tokens_est']} tokens_est.", CODEMAP_END,
+    ])
+    text = path.read_text(encoding="utf-8")
+    pattern = re.escape(CODEMAP_START) + r"[\s\S]*?" + re.escape(CODEMAP_END)
+    found = re.findall(pattern, text)
+    if found == [block]:
+        return True
+    if not update or len(found) > 1:
+        return False
+    if not found and (CODEMAP_START in text or CODEMAP_END in text):
+        return False
+    if found:
+        text = re.sub(pattern, lambda _: block, text)
+    else:
+        lines = text.splitlines(keepends=True)
+        text = lines[0].rstrip() + "\n\n" + block + "\n\n" + "".join(lines[1:]).lstrip()
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return True
+
+
+def _overlay_paths(root: Path) -> set[str]:
+    shared = {"scripts/efficiency.py", "scripts/skill_health.py", "scripts/test_skill_health.py"}
+    managed = _selected_files(root) | {p.relative_to(root).as_posix() for p in (root / "agents").glob("*.yaml")}
+    return {rel for rel in managed - shared if rel != "scripts/recipe_index.json"}
+
+
+def _overlay_status(installed: Path, source: Path) -> dict:
+    expected = _overlay_paths(installed)
+    available = _overlay_paths(source)
+    missing = sorted(expected - available)
+    extra = sorted(available - expected)
+    different = sorted(rel for rel in expected & available
+                       if _content_sha256(installed / rel) != _content_sha256(source / rel))
+    return {"ok": bool(expected) and not (missing or extra or different),
+            "missing": missing, "extra": extra, "different": different}
+
+
+def _release(root: Path, vault: Path, timeout: int, write_codemap: bool,
+             expected_manifest: str | None = None) -> dict:
+    doctor = _doctor(root, "codex", probe=True)
+    audit = _audit(vault)
+    test_report = _tests(root, "codex", True, timeout)
+    counts = _test_counts(test_report)
+    startup = _measure_startup(vault, root)
+    overlay = _overlay_status(root, CODEX_OVERLAY)
+    kimi = audit["doctors"]["kimi"]
+    manifest_hash = _sha256(COPY_MANIFEST) if COPY_MANIFEST.is_file() else None
+    checks = {
+        "canonical_codex_bundle": overlay["ok"],
+        "kimi_routes": bool(kimi.get("report", {}).get("routes", {}).get("ok")),
+        "manifest_reviewed_hash": expected_manifest is None or expected_manifest.casefold() == manifest_hash,
+        "required_files": doctor["core_ok"], "routes": doctor["routes"]["ok"],
+        "runtime": not doctor["warnings"], "recipe_index": audit["recipe_index"]["ok"],
+        "copies": audit["copy_manifest"]["ok"] and audit["copy_drift"]["health_script_in_sync"],
+        "tests": test_report["ok"] and set(counts) == {"common", "printable", "figkit"},
+        "startup": startup["ok"], "audit": audit["ok"],
+    }
+    update = write_codemap and all(checks.values())
+    checks["codemap"] = _codemap_counts(root / "CODEMAP.md", counts, startup, update)
+    checks["canonical_codemap"] = _codemap_counts(SOURCE_ROOT.parent / "docs/CODEMAP.md",
+                                                  counts, startup, update, SOURCE_ROOT)
+    return {
+        "schema": 1, "agent": "codex", "ok": all(checks.values()), "checks": checks,
+        "counts": counts, "startup": startup, "route_status": doctor["routes"],
+        "bundle_version": doctor["skill_version"], "canonical_codex_bundle": overlay,
+        "copy_manifest_sha256": manifest_hash, "golden_gate": "separate: skill_health.py golden",
+        "optional_routes": doctor["optional_routes"], "runtime_warnings": doctor["warnings"],
+        "audit_errors": audit["errors"],
+        "failed_test_runs": [run for run in test_report["runs"] if run["returncode"] != 0],
+    }
+
+
+def _golden_gate(agents: list[str], out: Path, timeout: int) -> dict:
+    repo = SOURCE_ROOT.parent
+    harness = repo / "tests/golden_3d.py"
+    uv = _find_uv()
+    if not harness.is_file() or not uv["exists"]:
+        return {"ok": False, "error": "golden harness or offline uv unavailable", "agents": {}}
+    reports = {}
+    for agent in agents:
+        base = CLAUDE_ROOT if agent == "codex" else KIMI_ROOT
+        command = [uv["path"], "run", "--offline", "--no-project", "--python", "3.13",
+                   "--with-requirements", str(base / "scripts/requirements.txt"),
+                   "--with", "rtree", "--with", "build123d", "--with", "duckdb",
+                   "python", "-B", "-X", "utf8", str(harness), "--agent", agent, "--out", str(out)]
+        run = _run(command, repo, timeout)
+        try:
+            result = json.loads(run["stdout"].splitlines()[-1])
+        except (ValueError, IndexError):
+            result = {"error": (run["stderr"] or run["stdout"])[-2000:]}
+        reports[agent] = {**result, "returncode": run["returncode"],
+                          "ok": run["returncode"] == 0 and result.get("passed") == result.get("total") == 6}
+    return {"schema": 1, "ok": all(report["ok"] for report in reports.values()), "agents": reports}
 
 
 def _print_doctor(report: dict) -> None:
@@ -649,6 +996,8 @@ def _print_doctor(report: dict) -> None:
     print(f"{report['agent']}: core={'OK' if report['core_ok'] else 'FAIL'}; {mode}")
     for item in report["capabilities"]:
         print(f"  {item['status']:9} {item['id']}")
+    for name, route in report.get("optional_routes", {}).items():
+        print(f"  optional {name}: {route['status']} ({route['reason']})")
     for name, item in report["runtimes"].items():
         if item:
             status = ("MISSING" if not item["exists"] else "ERROR" if item.get("error")
@@ -670,7 +1019,8 @@ def _print_audit(report: dict) -> None:
     print(f"  recipe index: {'OK' if report['recipe_index']['ok'] else 'STALE'}")
     print(f"  shared stage runner: {'OK' if report['shared_stage_runner']['ok'] else 'DIFFER'}")
     print(f"  health script copies: {'OK' if report['copy_drift']['health_script_in_sync'] else 'DIFFER'}")
-    print(f"  known copy differences: {len(report['copy_drift']['different'])}; partial missing: {len(report['copy_drift']['missing'])}")
+    print(f"  copy manifest: {'OK' if report['copy_manifest']['ok'] else 'FAIL'}")
+    print(f"  copy differences: {len(report['copy_drift']['different'])}; partial missing: {len(report['copy_drift']['missing'])}")
     for error in report["errors"]:
         print("ERROR " + error)
     for warning in report["warnings"]:
@@ -690,7 +1040,7 @@ def _print_tests(report: dict) -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Health, audit and tests for local 3D skills")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ["doctor", "audit", "test"]:
+    for name in ["doctor", "audit", "test", "release", "golden"]:
         command = sub.add_parser(name)
         command.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
         command.add_argument("--agent", choices=["claude", "kimi", "codex", "source", "unknown"])
@@ -700,8 +1050,15 @@ def main(argv=None) -> int:
                                  help="fail when any capability is unavailable or unverified")
             command.add_argument("--probe", action="store_true",
                                  help="test local runtimes and slice a temporary cube (uv can update its offline cache)")
-        elif name == "audit":
+        elif name in {"audit", "release"}:
             command.add_argument("--vault", type=Path, default=HOME / "Documents/memory/ClaudeMemory")
+            if name == "release":
+                command.add_argument("--write-codemap", action="store_true")
+                command.add_argument("--expected-manifest-sha256", help="pin the separately reviewed copy manifest")
+                command.add_argument("--timeout", type=int, default=1800)
+        elif name == "golden":
+            command.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / "3d-skill-golden")
+            command.add_argument("--timeout", type=int, default=1800)
         else:
             command.add_argument("--figkit", action="store_true")
             command.add_argument("--timeout", type=int, default=1800)
@@ -721,6 +1078,24 @@ def main(argv=None) -> int:
             print(json.dumps(report, ensure_ascii=False, indent=2))
         else:
             _print_audit(report)
+        return 0 if report["ok"] else 1
+    if args.command == "golden":
+        if args.agent not in {None, "codex", "kimi"}:
+            parser.error("golden supports codex and kimi")
+        report = _golden_gate([args.agent] if args.agent else ["codex", "kimi"], args.out.resolve(), args.timeout)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0 if report["ok"] else 1
+    if args.command == "release":
+        if agent != "codex":
+            parser.error("release requires a Codex installation; use test and audit for other roots")
+        report = _release(root, args.vault.resolve(), args.timeout, args.write_codemap,
+                          args.expected_manifest_sha256)
+        if args.json:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            print(f"release: {'OK' if report['ok'] else 'FAIL'}")
+            for check, ok in report["checks"].items():
+                print(f"  {check}: {'OK' if ok else 'FAIL'}")
         return 0 if report["ok"] else 1
     report = _tests(root, agent, args.figkit, args.timeout)
     if args.json:

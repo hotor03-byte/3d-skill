@@ -25,9 +25,12 @@ from __future__ import annotations
 import argparse
 import math
 import os
+from pathlib import Path
 import shutil
 import sys
 import time
+
+from format_preflight import MESH_FORMATS, inspect_model
 
 SPACES = ("tencent/Hunyuan3D-2", "tencent/Hunyuan3D-2.1", "frogleo/Image-to-3D")
 
@@ -171,8 +174,6 @@ def main(argv=None) -> int:
     ap.add_argument("--keep-glb", help="сохранить сырую сетку сервиса")
     a = ap.parse_args(argv)
 
-    import trimesh
-
     if a.mesh:
         if not os.path.isfile(a.mesh):
             print(f"нет файла сетки: {a.mesh}", file=sys.stderr)
@@ -185,9 +186,28 @@ def main(argv=None) -> int:
             print(e, file=sys.stderr)
             return 1
         up = "y"
-        if a.keep_glb:
-            os.makedirs(os.path.dirname(os.path.abspath(a.keep_glb)), exist_ok=True)
-            shutil.copy(glb, a.keep_glb)
+    path = Path(glb)
+    kind = path.suffix.lower().removeprefix(".")
+    if kind in MESH_FORMATS:
+        report = inspect_model(path)
+        summary = report["summary"]
+        if report["status"] != "ok":
+            for issue in summary["issues"]:
+                print(f"{issue['code']}: {issue['message']}", file=sys.stderr)
+            return 1
+        if kind == "3mf" and not summary["trimesh_model_part_supported"]:
+            print("Этот импортёр 3MF ожидает главную модель по пути 3D/3dmodel.model", file=sys.stderr)
+            return 1
+        unit = summary["unit"]["name"] or "нет указания"
+        print(f"Вход: {kind.upper()}, единицы: {unit}, размеры модели по --height-mm")
+        if summary.get("not_in_stl"):
+            print("STL не хранит: " + ", ".join(summary["not_in_stl"]))
+    if not a.mesh and a.keep_glb:
+        os.makedirs(os.path.dirname(os.path.abspath(a.keep_glb)), exist_ok=True)
+        shutil.copy(glb, a.keep_glb)
+
+    import trimesh
+
     try:
         raw = trimesh.load(glb, force="mesh")
     except Exception as e:  # noqa: BLE001 — чужой файл: формат, пустая сцена

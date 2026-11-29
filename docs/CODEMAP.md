@@ -1,6 +1,65 @@
 # Карта кода навыка 3d-print-bambu
 
-Обновлено 2026-11-29. Здесь карта общего набора для Codex и Kimi. [Быстрый старт](../3d-print-bambu/START.md), [проверка среды](../3d-print-bambu/task-packs/maintenance.md) и [уроки сессии](../3d-print-bambu/reference/session-learning.md). Codex дополнительно использует установленные `3d-modeling/scripts` и `3d-modeling/references`, Kimi - собственную копию BASE.
+<!-- generated: skill-health release -->
+| Набор | Запущено | Пропущено |
+| --- | ---: | ---: |
+| common | 168 | 0 |
+| printable | 13 | 0 |
+| figkit | 57 | 0 |
+
+| Канонический скрипт | Строк |
+| --- | ---: |
+| asset_manifest.py | 201 |
+| bd_kit.py | 119 |
+| blender_kit.py | 552 |
+| blender_run.py | 128 |
+| blender_views.py | 38 |
+| check_fit.py | 298 |
+| compare_ref.py | 686 |
+| detail_sheet.py | 87 |
+| efficiency.py | 336 |
+| format_preflight.py | 352 |
+| head_graft.py | 141 |
+| image_to_mesh.py | 244 |
+| mesh_graft.py | 122 |
+| plate_layout.py | 350 |
+| ref_zoom.py | 223 |
+| reference_coverage.py | 160 |
+| render_ref.py | 273 |
+| sand3d_examples.py | 147 |
+| sdf_kit.py | 509 |
+| sections.py | 289 |
+| sharp_frames.py | 293 |
+| skill_health.py | 1109 |
+| slice_check.py | 503 |
+| test_skill_health.py | 510 |
+| thicken_thin.py | 79 |
+| views_sheet.py | 133 |
+
+Обязательный старт - 8 файлов, 49675 байт, 14962 tokens_est.
+<!-- end: skill-health release -->
+
+Обновлено 2026-11-29. Здесь карта общего набора для Codex и Kimi. [Быстрый старт](../3d-print-bambu/START.md), [проверка среды](../3d-print-bambu/task-packs/maintenance.md) и [уроки сессии](../3d-print-bambu/reference/session-learning.md). Codex берёт дополнительные файлы из [канонической накладки](../codex-overlay/README.md) и использует установленные `3d-modeling/scripts` и `3d-modeling/references`, Kimi - собственную копию BASE.
+
+## Проверка установок
+
+В Codex команда scripts/skill_health.py release --json проверяет маршруты, индекс, синхронизацию, тесты, стартовый объём и таблицу в обеих картах CODEMAP. Параметр --write-codemap обновляет таблицы из свежего прогона. Kimi проверяется отдельно командами doctor --strict --probe --json и test --figkit --json. Правила допустимых отличий между копиями описаны в [copy-manifest.json](copy-manifest.json). Резервный base-full.bak.md и исторический отчёт startup-baseline-2026-11-27.json остаются локальными файлами обслуживания.
+
+## Проверка на готовых примерах
+
+Отдельный обязательный прогон перед выпуском запускает обе установки:
+
+    python -X utf8 3d-print-bambu/scripts/skill_health.py golden --json
+
+Для отдельной установки добавь --agent codex или --agent kimi. Записываются первые успешные проверки, коды и длительность каждого запуска, хэш комплекта и фиксированное начальное значение генератора. При таймауте сценарий повторяется один раз в новой папке.
+
+Из корня репозитория запусти один и тот же набор для каждой установки отдельной командой. В PowerShell задай `$baseRoot` на физический BASE для Codex или каталог `.kimi-code/skills/3d-print-bambu` для Kimi. Укажи соответствующее значение `--agent`.
+
+    uv run --offline --no-project --python 3.13 --with-requirements "$baseRoot/scripts/requirements.txt" --with rtree --with build123d --with duckdb python -B -X utf8 tests/golden_3d.py --agent codex --out "$env:TEMP/3d-skill-golden"
+
+Сценарии: размерная деталь, посадка с PNG, фигурка с плоской базой, купон Classic/Arachne, раскладка с запретной зоной, GLB → STL → нарезка. Отчёт и артефакты сохраняются в отдельной папке каждого прогона. Отчёт фиксирует коды результатов, время, версии и хэши. Проверяется исполнение скриптов установленного навыка в локальной среде. Выбор навыка самим агентом и физическая проба проверяются отдельно.
+
+Для внешних файлов действует [порядок происхождения и лицензий](../3d-print-bambu/reference/asset-provenance.md). Сценарии создают исходные модели локально.
 
 ## Как навыки работают в паре
 
@@ -38,50 +97,50 @@ STL ─► check_fit.py ─► (снимок cadgen) ─► dfam-check ─► sl
 
 ## Файлы
 
-| Файл | Длина на момент съёмки | Зависимости | Назначение |
-| --- | --- | --- | --- |
-| `3d-print-bambu/SKILL.md` | 30 | — | короткий loader: компактный контекст → START.md → core.md + один pack |
-| `3d-print-bambu/START.md` | 66 | — | общий router, матрица агентов, completion gates, контракт `3d-tool-result/v1`, telemetry, stable/dynamic/checkpoint |
-| `3d-print-bambu/task-packs/core.md` | 58 | — | всегда загружаемые правила, окружение, проверки, выдача, границы и порядок контекста |
-| `3d-print-bambu/task-packs/reference.md` | 42 | — | фото/видео, замеры, перспектива и reference-инструменты |
-| `3d-print-bambu/task-packs/cad.md` | 49 | — | размерный CAD, спецификации, build123d и посадки |
-| `3d-print-bambu/task-packs/figurine.md` | 48 | — | фигурки, органика, SDF, figkit и Blender |
-| `3d-print-bambu/task-packs/print.md` | 41 | — | STL, печатаемость, раскладка, slicer, профиль A1/PETG и проверенные зависимости Classic/Arachne |
-| `3d-print-bambu/task-packs/maintenance.md` | 53 | — | тесты, карты, telemetry, общий runner/hash-sync, контекст и безопасное обновление |
-| `3d-print-bambu/reference/session-learning.md` | — | — | как сохранить один проверенный приём, переиспользовать его и оценить эффект |
-| `3d-print-bambu/reference/design-rules.md` | 41 | — | стенки, нависания, зазоры PETG, текст, AMS, резка |
-| `3d-print-bambu/reference/model-code-rules.md` | 66 | — | как писать скрипт build123d (8 правил sand3d): оглавление, деталь — функция, размер один раз, сетки/зеркала, словарь sand3d → build123d |
-| `3d-print-bambu/reference/pitfalls.md` | 199 | — | ошибки cadgen, CLI Bambu Studio, раскладки, рендера, органики по видео, шерсти и гибрида, Blender без окна, пересадки головы |
-| `3d-print-bambu/reference/vision.md` | 93 | — | как лучше видеть картинку и модель: 10 правил, разбор `watch` (не ставить, 2 идеи взяты), Blender MCP (не нужен), 26 источников |
-| `3d-print-bambu/reference/blender.md` | 72 | — | правка фигурки в Blender без окна: порядок, образец (глаза Юлия), шпаргалка `blender_kit`, таблица «без окна против MCP», ловушки |
-| `scripts/check_fit.py` | 260 | только stdlib | стол и объём до округления, замкнутость, опора, масса при 100 %, ошибки по каждому STL |
-| `scripts/slice_check.py` | 295 | stdlib + Bambu Studio | нарезка без окна: сверка свежего 3MF и JSON по id стола, наличие G-code, явные поддержки и выход за стол |
-| `scripts/plate_layout.py` | 350 | numpy, scipy, shapely, trimesh, pillow | укладка STL по столам |
-| `scripts/render_ref.py` | 273 | numpy, trimesh, matplotlib | референс сборки (двусторонний z-buffer), общий масштаб «В сборе / Разнесено», `rotate`/`move` детали |
-| `scripts/compare_ref.py` | 686 | numpy, scipy, pillow, trimesh | сравнение с фото: ортопроекция STL, наложение, вырезы, точки, ракурс, `--ref-clean`, итог |
-| `scripts/ref_zoom.py` | 223 | pillow | куски фото ×k с сеткой в исходных пикселях, своя обводка поверх |
-| `scripts/sharp_frames.py` | 293 | numpy, opencv; yt-dlp для `--url` | самые резкие кадры видео по краям предмета (в куске `--crop`), `--bright` для тёмного пластика, `--views` — разные ракурсы, `--url` — видео по ссылке |
-| `scripts/detail_sheet.py` | 87 | pillow | лист «крупный кадр \| снимок модели» по деталям |
-| `scripts/image_to_mesh.py` | 224 | gradio_client, trimesh, manifold3d | картинка → STL через Hunyuan3D-2 (Hugging Face) или готовая сетка `--mesh`; чистка, масштаб, подставка |
-| `scripts/bd_kit.py` | 119 | numpy, build123d | сечения-суперэллипсы, loft по сечениям, тело по трём видам |
-| `scripts/sand3d_examples.py` | 147 | duckdb | поиск программ похожих предметов в датасетах sand3d (Hugging Face), запись .py и картинок |
-| `scripts/sdf_kit.py` | 509 | numpy, scikit-image, trimesh | органика SDF: примитивы, поле с плавным слиянием, гравировка, лапа, вырезание силуэтов, шерсть |
-| `scripts/mesh_graft.py` | 122 | numpy, scipy, trimesh, scikit-image | вклейка куска нейросетевой сетки в поле SDF (гибрид) |
-| `scripts/views_sheet.py` | 133 | numpy, trimesh, pillow, render_ref | лист «свет \| карта нормалей» по видам в общем масштабе, `--box` — область крупно, `--ref` — картинка первой ячейкой |
-| `scripts/blender_views.py` | 38 | Blender, blender_kit | CLI листа видов: `load` + `snap` из blender_kit |
-| `scripts/blender_kit.py` | 552 | Blender (bpy, bmesh, mathutils, numpy внутри Blender) | набор правки фигурки: загрузка/сохранение, резаки, булевы с проверкой объёма, shrink/smooth/remesh, глаза, снимок matcap |
-| `scripts/blender_run.py` | 119 | только stdlib | запуск скрипта в Blender без окна: поиск Blender, `--python-exit-code 1`, путь к blender_kit, stderr UTF-8, отсев шума |
-| `scripts/sections.py` | 290 | numpy, trimesh, matplotlib | сечения STL с сеткой в мм и пределы контуров (`--json`); написан fl-code, доделан Claude |
-| `scripts/head_graft.py` | 141 | numpy, scipy, trimesh, manifold3d | детальная голова на тело: ICP с масштабом, тело − коробка + голова с нахлёстом |
-| `scripts/thicken_thin.py` | 79 | numpy, scipy, trimesh, scikit-image | утолщение тонкого (открытие шаром) и пересборка вокселями 0,15 мм |
-| `examples/shell_from_photo.py` | 366 | numpy, scipy, shapely, trimesh, manifold3d | образец оболочки по фото (маска) |
-| `scripts/threejs_to_stl.mjs` | 135 | node, three, tsx | фабрика img2threejs → STL |
-| `scripts/requirements.txt` | 10 | — | пакеты для `uv run --with-requirements` |
-| `scripts/efficiency.py` | 326 | только stdlib | `measure` файлов, `record`/`summary` telemetry; стоимость только по явным usage/ценам, без prompts/commands/env |
-| `scripts/skill_health.py` | 571 | только stdlib | инвентаризация doctor/audit, тесты и `doctor --strict --probe` для реальных офлайн-импортов, Blender и локальной нарезки Bambu |
-| `scripts/test_skill_health.py` | 288 | только stdlib | 13 unittest: capability, API, ссылки, копии, индекс, компактный startup, shared runner/hash/shim, контекст, разделение Python-сред |
-| `package.json` | — | — | three, tsx для threejs_to_stl |
-| `tests/` | — | pytest | регрессионные и интеграционные тесты BASE; Bambu, Blender и Node проверяются при наличии |
+| Файл | Зависимости | Назначение |
+| --- | --- | --- |
+| `3d-print-bambu/SKILL.md` | — | короткий loader: компактный контекст → START.md → core.md + один pack |
+| `3d-print-bambu/START.md` | — | общий router, матрица агентов, completion gates, контракт `3d-tool-result/v1`, telemetry, stable/dynamic/checkpoint |
+| `3d-print-bambu/task-packs/core.md` | — | всегда загружаемые правила, окружение, проверки, выдача, границы и порядок контекста |
+| `3d-print-bambu/task-packs/reference.md` | — | фото/видео, замеры, перспектива и reference-инструменты |
+| `3d-print-bambu/task-packs/cad.md` | — | размерный CAD, спецификации, build123d и посадки |
+| `3d-print-bambu/task-packs/figurine.md` | — | фигурки, органика, SDF, figkit и Blender |
+| `3d-print-bambu/task-packs/print.md` | — | STL, печатаемость, раскладка, slicer, профиль A1/PETG и проверенные зависимости Classic/Arachne |
+| `3d-print-bambu/task-packs/maintenance.md` | — | тесты, карты, telemetry, общий runner/hash-sync, контекст и безопасное обновление |
+| `3d-print-bambu/reference/session-learning.md` | — | как сохранить один проверенный приём, переиспользовать его и оценить эффект |
+| `3d-print-bambu/reference/design-rules.md` | — | стенки, нависания, зазоры PETG, текст, AMS, резка |
+| `3d-print-bambu/reference/model-code-rules.md` | — | как писать скрипт build123d (8 правил sand3d): оглавление, деталь — функция, размер один раз, сетки/зеркала, словарь sand3d → build123d |
+| `3d-print-bambu/reference/pitfalls.md` | — | ошибки cadgen, CLI Bambu Studio, раскладки, рендера, органики по видео, шерсти и гибрида, Blender без окна, пересадки головы |
+| `3d-print-bambu/reference/vision.md` | — | как лучше видеть картинку и модель: 10 правил, разбор `watch` (не ставить, 2 идеи взяты), Blender MCP (не нужен), 26 источников |
+| `3d-print-bambu/reference/blender.md` | — | правка фигурки в Blender без окна: порядок, образец (глаза Юлия), шпаргалка `blender_kit`, таблица «без окна против MCP», ловушки |
+| `scripts/check_fit.py` | только stdlib | стол и объём до округления, замкнутость, опора, масса при 100 %, ошибки по каждому STL |
+| `scripts/slice_check.py` | stdlib + Bambu Studio | нарезка без окна: сверка свежего 3MF и JSON по id стола, наличие G-code, явные поддержки и выход за стол |
+| `scripts/plate_layout.py` | numpy, scipy, shapely, trimesh, pillow | укладка STL по столам |
+| `scripts/render_ref.py` | numpy, trimesh, matplotlib | референс сборки (двусторонний z-buffer), общий масштаб «В сборе / Разнесено», `rotate`/`move` детали |
+| `scripts/compare_ref.py` | numpy, scipy, pillow, trimesh | сравнение с фото: ортопроекция STL, наложение, вырезы, точки, ракурс, `--ref-clean`, итог |
+| `scripts/ref_zoom.py` | pillow | куски фото ×k с сеткой в исходных пикселях, своя обводка поверх |
+| `scripts/sharp_frames.py` | numpy, opencv; yt-dlp для `--url` | самые резкие кадры видео по краям предмета (в куске `--crop`), `--bright` для тёмного пластика, `--views` — разные ракурсы, `--url` — видео по ссылке |
+| `scripts/detail_sheet.py` | pillow | лист «крупный кадр \| снимок модели» по деталям |
+| `scripts/image_to_mesh.py` | gradio_client, trimesh, manifold3d | картинка → STL через Hunyuan3D-2 (Hugging Face) или готовая сетка `--mesh`; чистка, масштаб, подставка |
+| `scripts/bd_kit.py` | numpy, build123d | сечения-суперэллипсы, loft по сечениям, тело по трём видам |
+| `scripts/sand3d_examples.py` | duckdb | поиск программ похожих предметов в датасетах sand3d (Hugging Face), запись .py и картинок |
+| `scripts/sdf_kit.py` | numpy, scikit-image, trimesh | органика SDF: примитивы, поле с плавным слиянием, гравировка, лапа, вырезание силуэтов, шерсть |
+| `scripts/mesh_graft.py` | numpy, scipy, trimesh, scikit-image | вклейка куска нейросетевой сетки в поле SDF (гибрид) |
+| `scripts/views_sheet.py` | numpy, trimesh, pillow, render_ref | лист «свет \| карта нормалей» по видам в общем масштабе, `--box` — область крупно, `--ref` — картинка первой ячейкой |
+| `scripts/blender_views.py` | Blender, blender_kit | CLI листа видов: `load` + `snap` из blender_kit |
+| `scripts/blender_kit.py` | Blender (bpy, bmesh, mathutils, numpy внутри Blender) | набор правки фигурки: загрузка/сохранение, резаки, булевы с проверкой объёма, shrink/smooth/remesh, глаза, снимок matcap |
+| `scripts/blender_run.py` | только stdlib | запуск скрипта в Blender без окна: поиск Blender, `--python-exit-code 1`, путь к blender_kit, stderr UTF-8, отсев шума |
+| `scripts/sections.py` | numpy, trimesh, matplotlib | сечения STL с сеткой в мм и пределы контуров (`--json`); написан fl-code, доделан Claude |
+| `scripts/head_graft.py` | numpy, scipy, trimesh, manifold3d | детальная голова на тело: ICP с масштабом, тело − коробка + голова с нахлёстом |
+| `scripts/thicken_thin.py` | numpy, scipy, trimesh, scikit-image | утолщение тонкого (открытие шаром) и пересборка вокселями 0,15 мм |
+| `examples/shell_from_photo.py` | numpy, scipy, shapely, trimesh, manifold3d | образец оболочки по фото (маска) |
+| `scripts/threejs_to_stl.mjs` | node, three, tsx | фабрика img2threejs → STL |
+| `scripts/requirements.txt` | — | пакеты для `uv run --with-requirements` |
+| `scripts/efficiency.py` | только stdlib | `measure` файлов, `record`/`summary` telemetry; стоимость только по явным usage/ценам, без prompts/commands/env |
+| `scripts/skill_health.py` | только stdlib | инвентаризация doctor/audit, тесты и `doctor --strict --probe` для реальных офлайн-импортов, Blender и локальной нарезки Bambu |
+| `scripts/test_skill_health.py` | только stdlib | unittest: capability, API, ссылки, копии, индекс, компактный startup, shared runner/hash/shim, контекст, разделение Python-сред |
+| `package.json` | — | three, tsx для threejs_to_stl |
+| `tests/` | pytest | регрессионные и интеграционные тесты BASE; Bambu, Blender и Node проверяются при наличии |
 
 ## check_fit.py
 | Функция | Что делает |
@@ -299,6 +358,14 @@ blender_run.py или напрямую `blender -b --python` (сам добав�
 uv run --offline --no-project --python 3.13 --with-requirements 3d-print-bambu/scripts/requirements.txt --with pytest --with rtree --with build123d --with duckdb python -m pytest tests 3d-print-bambu/scripts/test_skill_health.py --basetemp=<папка во временных>
 ```
 Без `build123d` / `duckdb` их тесты пропускаются (importorskip).
+
+## Импорт, замеры, нарезка и референсы
+
+- `3d-print-bambu/scripts/format_preflight.py` - единицы, состав и ограничения STL, GLB/glTF, 3MF и STEP до обработки. Штатные маршруты импорта используют его из `image_to_mesh.py` и Codex `prepare_for_print.py`.
+- `codex-overlay/3d-modeling/scripts/spec_check.py --before <parts-before.json>` - две версии STL против одного задания, дельты, выход за допуски и явно неполные замеры.
+- `3d-print-bambu/scripts/slice_check.py --keep <папка>` и `print_settings.py slice/thin-wall` - `process_profile.json` с профилем, версией Studio, хэшами и отдельно указанным физическим оборудованием.
+- `3d-print-bambu/scripts/reference_coverage.py <coverage.json> --out <папка>` - разметка ракурсов на PNG и список деталей без открытого вида.
+- [Проверка выбора раздела](skill-routing.md) - 12 вымышленных запросов и локальная оценка ответов Codex и Kimi Code.
 
 ## Диагностика и аудит
 

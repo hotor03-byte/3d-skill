@@ -47,6 +47,16 @@ def emit(tool: str, summary: dict, artifacts: list | None = None, metrics: dict 
     }))
 
 
+def evidence_fields(level: str, tool_path: Path, input_sha256: str | None,
+                    assumptions: list[str] | None = None, **environment: str) -> dict:
+    if level not in {"PROVEN", "MEASURED", "HEURISTIC"}:
+        raise ValueError(f"invalid evidence level: {level}")
+    return {"evidence_level": level, "input_sha256": input_sha256,
+            "tool_version": "sha256:" + sha256(tool_path),
+            "environment": {"python": sys.version.split()[0], **environment},
+            "assumptions": assumptions or [], "physical_verification": "pending"}
+
+
 def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8-sig")
 

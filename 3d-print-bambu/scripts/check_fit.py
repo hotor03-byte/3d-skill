@@ -60,12 +60,31 @@ MIN_BASE_MM2 = 25.0        # мм²: опора меньше — почти вс
 Tri = tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]
 
 
-def read_stl(path: Path) -> list[Tri]:
+def read_stl(path: Path, *, max_bytes: int | None = None, max_faces: int | None = None) -> list[Tri]:
     """Треугольники из двоичного или текстового STL."""
-    data = path.read_bytes()
+    if max_bytes is None:
+        max_bytes = int(os.environ.get("SKILL3D_MAX_STL_MIB", "128")) * 1024 ** 2
+    if max_faces is None:
+        max_faces = int(os.environ.get("SKILL3D_MAX_TRIANGLES", "1000000"))
+    if max_bytes <= 0 or max_faces <= 0:
+        raise ValueError("лимиты STL должны быть положительными")
+    size = path.stat().st_size
+    if size > max_bytes:
+        raise ValueError(f"STL превышает лимит размера: {size} > {max_bytes} байт")
+    with path.open("rb") as stream:
+        header = stream.read(min(84, max_bytes + 1))
+        if len(header) == 84:
+            count = struct.unpack_from("<I", header, 80)[0]
+            if 84 + count * 50 == size and count > max_faces:
+                raise ValueError(f"STL превышает лимит треугольников: {count} > {max_faces}")
+        data = header + stream.read(max_bytes - len(header) + 1)
+    if len(data) > max_bytes:
+        raise ValueError("STL изменился и превысил лимит размера")
     if len(data) >= 84:
         count = struct.unpack_from("<I", data, 80)[0]
         if 84 + count * 50 == len(data):
+            if count > max_faces:
+                raise ValueError(f"STL превышает лимит треугольников: {count} > {max_faces}")
             tris = [(v[3:6], v[6:9], v[9:12])
                     for v in struct.iter_unpack("<12fH", data[84:])]
             if any(not math.isfinite(x) for tri in tris for vertex in tri for x in vertex):
@@ -82,6 +101,8 @@ def read_stl(path: Path) -> list[Tri]:
         vertex = tuple(float(x) for x in tokens[1:])
         if not all(map(math.isfinite, vertex)):
             raise ValueError("координаты вершины должны быть конечными числами")
+        if len(verts) >= 3 * max_faces:
+            raise ValueError(f"STL превышает лимит треугольников: {max_faces}")
         verts.append(vertex)
     if not verts or len(verts) % 3:
         raise ValueError("не похоже на STL (ни двоичный, ни текстовый)")

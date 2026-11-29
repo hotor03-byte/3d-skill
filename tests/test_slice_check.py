@@ -84,13 +84,67 @@ def test_missing_slicer_gives_code_2(tmp_path, monkeypatch, capsys):
 @pytest.mark.skipif(sc.find_slicer() is None, reason="Bambu Studio не установлен")
 def test_real_slice_cube_petg(tmp_path):
     stl = write_stl(tmp_path / "cube.stl", box_triangles(20, 20, 20))
+    kept = tmp_path / "kept"
     s = sc.slice_files([stl], sc.DEFAULT_PRINTER, sc.DEFAULT_PROCESS, sc.DEFAULT_FILAMENT, sc.DEFAULT_BED,
-                       price_per_kg=1000)
+                       keep=kept, price_per_kg=1000)
     assert s["ok"], s["message"]
     p = s["plates"][0]
     assert 2.5 < p["grams"] < 6.0          # кубик 20 мм при 15 % ≈ 3,5 г (при 100 % было бы 10,2 г)
     assert 600 < p["time_s"] < 3600
     assert s["cost"] == pytest.approx(p["grams"], abs=0.1)
+    profile = s["process_profile"]
+    assert profile["studio_version"] and profile["studio_version_source"] == "gcode_header"
+    assert profile["printer_model"] == "Bambu Lab A1" and profile["preset_nozzle_mm"] == 0.4
+    assert profile["material"] == "PETG"
+    assert profile["physical"] == {"nozzle_mm": None, "plate": None, "ams": "unknown", "filament": None}
+    assert profile["multi_plate_send"] == "one_plate_at_a_time"
+    assert profile["slicer_plate"] == sc.DEFAULT_BED
+    assert json.loads((kept / "process_profile.json").read_text(encoding="utf-8")) == profile
+
+
+def test_cli_profile_reports_mismatches_and_resolved_presets(tmp_path, monkeypatch, capsys):
+    import hashlib
+    from types import SimpleNamespace
+
+    stl = write_stl(tmp_path / "cube.stl", box_triangles(20, 20, 20))
+    roots = tmp_path / "presets"
+    _preset(roots, "machine", "machine-parent", printer_model="Bambu Lab A1", nozzle_diameter=["0.4"])
+    _preset(roots, "machine", sc.DEFAULT_PRINTER, inherits="machine-parent")
+    _preset(roots, "process", sc.DEFAULT_PROCESS, wall_loops="2")
+    _preset(roots, "filament", sc.DEFAULT_FILAMENT, filament_type=["PETG"])
+    monkeypatch.setattr(sc, "find_slicer", lambda: "mock-slicer")
+    monkeypatch.setattr(sc, "preset_roots", lambda: [roots])
+    settings_hash = {}
+
+    def run_slicer(*args, cwd, **kwargs):
+        for kind in sc.KINDS:
+            preset = cwd / f"{kind}.json"
+            settings_hash[kind] = hashlib.sha256(preset.read_bytes()).hexdigest()
+        assert json.loads((cwd / "process.json").read_text(encoding="utf-8"))["wall_loops"] == "3"
+        (cwd / "result.json").write_text(json.dumps({"return_code": 0, "sliced_plates": [{"id": 1}, {"id": 2}]}))
+        metadata = ''.join(f'<plate><metadata key="index" value="{i}"/>'
+                           '<metadata key="outside" value="false"/>'
+                           '<metadata key="support_used" value="false"/></plate>' for i in (1, 2))
+        with zipfile.ZipFile(cwd / sc.SLICED_3MF, "w") as archive:
+            archive.writestr("Metadata/plate_1.gcode", "; BambuStudio 02.09.02.62\nG1 X1\n")
+            archive.writestr("Metadata/plate_2.gcode", "; BambuStudio 02.09.02.62\nG1 X2\n")
+            archive.writestr("Metadata/slice_info.config", f"<config>{metadata}</config>")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(sc.subprocess, "run", run_slicer)
+    assert sc.main([str(stl), "--json", "--physical-nozzle-mm", "0.2", "--ams", "lite",
+                    "--physical-plate", "Smooth PEI Plate", "--loaded-filament", "PETG Basic",
+                    "--set", "wall_loops=3"]) == 0
+    profile = json.loads(capsys.readouterr().out)["process_profile"]
+    assert profile["physical"] == {"nozzle_mm": 0.2, "plate": "Smooth PEI Plate", "ams": "lite",
+                                   "filament": "PETG Basic"}
+    assert profile["studio_version"] == "02.09.02.62"
+    assert profile["process_override_keys"] == ["wall_loops"]
+    assert profile["presets"]["machine"]["name"] == sc.DEFAULT_PRINTER
+    assert {kind: preset["sha256"] for kind, preset in profile["presets"].items()} == settings_hash
+    assert {issue["code"] for issue in profile["issues"]} == {
+        "nozzle_mismatch", "plate_mismatch", "a1_multi_plate",
+    }
 
 @pytest.mark.parametrize("plates", [[], [{"id": 1}]])
 def test_success_requires_plate_output_and_metadata(tmp_path, plates):
@@ -151,6 +205,7 @@ def test_metadata_matches_plate_ids_even_when_reordered(tmp_path):
 </config>""")
     report = sc.summarize(tmp_path, {}, None)
     assert report["ok"]
+    assert report["studio_version"] is None
     assert [plate["support_used"] for plate in report["plates"]] == [False, True]
     assert report["plates"][1]["warnings"] == ["support & stability"]
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import hashlib
 import json
 import math
 import os
@@ -40,7 +41,9 @@ DEFAULT_BED = "Textured PEI Plate"
 SLICE_TIMEOUT_S = 900       # крупный стол режется до пары минут; 15 мин — заведомо зависание
 MAX_INHERIT_DEPTH = 12      # в системных пресетах цепочка 3–5 уровней; больше — ошибка в файлах
 SLICED_3MF = "sliced.gcode.3mf"
+PROCESS_PROFILE = "process_profile.json"
 KINDS = ("machine", "process", "filament")
+AMS_CHOICES = ("unknown", "none", "lite", "hub")
 # Служебные предупреждения слайсера, не относящиеся к модели (таймлапс без камеры-«традиционного» режима).
 IGNORED_WARNINGS = {"not_support_traditional_timelapse"}
 
@@ -124,6 +127,83 @@ def _first(value, default=None):
     return default if value in (None, "") else value
 
 
+def _nozzle_size(value) -> float | None:
+    try:
+        size = float(value)
+    except (TypeError, ValueError):
+        return None
+    return size if math.isfinite(size) and size > 0 else None
+
+
+def _physical_nozzle_arg(value: str) -> float:
+    size = _nozzle_size(value)
+    if size is None:
+        raise argparse.ArgumentTypeError("ожидается положительный диаметр сопла в мм")
+    return size
+
+
+def write_presets(workdir: Path, presets: dict) -> dict:
+    """Передать подготовленные пресеты CLI и вычислить отпечатки именно этих файлов."""
+    hashes = {}
+    for kind, data in presets.items():
+        contents = json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        (workdir / f"{kind}.json").write_bytes(contents)
+        hashes[kind] = hashlib.sha256(contents).hexdigest()
+    return hashes
+
+
+def build_process_profile(summary: dict, names: dict, presets: dict, preset_hashes: dict,
+                          base_process: dict, *, bed: str, orient: bool = False,
+                          physical: dict | None = None) -> dict:
+    physical = {"nozzle_mm": None, "plate": None, "ams": "unknown", "filament": None} | (physical or {})
+    model = _first(presets["machine"].get("printer_model"))
+    nozzle = _nozzle_size(_first(presets["machine"].get("nozzle_diameter")))
+    actual_nozzle = physical["nozzle_mm"]
+    actual_plate = physical["plate"]
+    a_series = model in {"Bambu Lab A1", "Bambu Lab A1 mini"}
+    issues = []
+    if nozzle is not None and actual_nozzle is not None and not math.isclose(nozzle, actual_nozzle):
+        issues.append({"code": "nozzle_mismatch", "message":
+                       f"Сопло в пресете {nozzle:g} мм, на принтере указано {actual_nozzle:g} мм."})
+    if actual_plate and actual_plate.strip().casefold() != bed.strip().casefold():
+        issues.append({"code": "plate_mismatch", "message":
+                       f"В слайсере выбрана {bed}, на принтере указана {actual_plate}."})
+    if a_series and len(summary["plates"]) > 1:
+        issues.append({"code": "a1_multi_plate", "message": "Для A1 отправляйте столы по одному."})
+    version = summary["studio_version"]
+    return {
+        "schema": "3d-slice-profile/v1",
+        "studio_version": version,
+        "studio_version_source": "gcode_header" if version else None,
+        "printer_model": model,
+        "preset_nozzle_mm": nozzle,
+        "material": _first(presets["filament"].get("filament_type")),
+        "slicer_plate": bed,
+        "physical": physical,
+        "presets": {kind: {"name": names[kind], "sha256": preset_hashes[kind]}
+                    for kind in KINDS},
+        "process_override_keys": sorted(key for key, value in presets["process"].items()
+                                        if base_process.get(key) != value),
+        "auto_orient": orient,
+        "multi_plate_send": "one_plate_at_a_time" if a_series else None,
+        "issues": issues,
+        "physical_verification": "pending",
+    }
+
+
+def keep_slice(workdir: Path, keep: Path, profile: dict) -> None:
+    """Сохранить нарезанный проект, G-code и паспорт в выбранной папке."""
+    try:
+        keep.mkdir(parents=True, exist_ok=True)
+        for path in [workdir / SLICED_3MF, *workdir.glob("plate_*.gcode")]:
+            if path.is_file():
+                shutil.copy2(path, keep / path.name)
+        (keep / PROCESS_PROFILE).write_text(
+            json.dumps(profile, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError as e:
+        raise SliceError(f"не удалось сохранить нарезку и паспорт: {e}", code=1) from None
+
+
 def grams_from_length(length_mm: float, filament: dict) -> float:
     """Масса по длине нити: π·(d/2)²·L·ρ."""
     d = float(_first(filament.get("filament_diameter"), 1.75))
@@ -142,6 +222,14 @@ def parse_gcode_header(text: str) -> dict:
     return out
 
 
+def _studio_version(archive: zipfile.ZipFile, plate_id: int) -> str | None:
+    with archive.open(f"Metadata/plate_{plate_id}.gcode") as handle:
+        header = handle.read(4096)
+    version = re.search(rb"^;[ \t]*BambuStudio[ \t-]+(\d+(?:\.\d+){1,3}(?:[-+][\w.-]+)?)\b",
+                        header, re.MULTILINE)
+    return version[1].decode("ascii") if version else None
+
+
 def _plate_metadata(xml: str | bytes) -> list[tuple[str | None, dict]]:
     plates = []
     for plate in ElementTree.fromstring(xml).findall("plate"):
@@ -156,6 +244,41 @@ def _plate_metadata(xml: str | bytes) -> list[tuple[str | None, dict]]:
 def parse_slice_info(xml: str) -> list[dict]:
     """По столам из Metadata/slice_info.config: поддержки, вне стола, предупреждения."""
     return [details for _, details in _plate_metadata(xml)]
+
+
+def _archive_guard(archive: zipfile.ZipFile) -> None:
+    entries = archive.infolist()
+    if len(entries) > 20_000 or sum(item.file_size for item in entries) > 2 * 1024 ** 3:
+        raise SliceError("3MF превышает лимит распакованного архива", code=1)
+    names = set()
+    for item in entries:
+        name = item.filename
+        parts = name.replace("\\", "/").split("/")
+        if name.startswith(("/", "\\")) or ".." in parts or ":" in parts[0] or name in names:
+            raise SliceError("3MF содержит небезопасный или повторный путь", code=1)
+        names.add(name)
+    try:
+        metadata = archive.getinfo("Metadata/slice_info.config")
+    except KeyError:
+        return
+    if metadata.file_size > 4 * 1024 ** 2:
+        raise SliceError("метаданные 3MF превышают 4 МиБ", code=1)
+
+
+def _line_type_counts(path: Path) -> dict:
+    counts = {}
+    with zipfile.ZipFile(path) as archive:
+        _archive_guard(archive)
+        for name in archive.namelist():
+            if not re.fullmatch(r"Metadata/plate_\d+\.gcode", name):
+                continue
+            with archive.open(name) as stream:
+                for line in stream:
+                    match = re.match(rb";\s*(?:FEATURE|TYPE)\s*:\s*(.+?)\s*$", line)
+                    if match:
+                        key = match[1].decode("utf-8", errors="replace")
+                        counts[key] = counts.get(key, 0) + 1
+    return dict(sorted(counts.items()))
 
 
 def summarize(workdir: Path, filament: dict, price_per_kg: float | None, process_code: int = 0) -> dict:
@@ -178,6 +301,7 @@ def summarize(workdir: Path, filament: dict, price_per_kg: float | None, process
     if not isinstance(result_plates, list) or any(not isinstance(plate, dict) for plate in result_plates):
         raise SliceError("неверный список столов в result.json", code=1)
     info = {}
+    studio_version = None
     if return_code == 0:
         if not result_plates:
             raise SliceError("result.json не содержит нарезанных столов", code=1)
@@ -186,10 +310,12 @@ def summarize(workdir: Path, filament: dict, price_per_kg: float | None, process
         ids = {str(plate["id"]) for plate in result_plates}
         try:
             with zipfile.ZipFile(workdir / SLICED_3MF) as archive:
+                _archive_guard(archive)
                 metadata = _plate_metadata(archive.read("Metadata/slice_info.config"))
                 files = {entry.filename for entry in archive.infolist() if entry.file_size > 0}
                 if any(f"Metadata/plate_{plate_id}.gcode" not in files for plate_id in ids):
                     raise SliceError("3MF не содержит G-code для всех нарезанных столов", code=1)
+                studio_version = _studio_version(archive, result_plates[0]["id"])
         except (OSError, KeyError, zipfile.BadZipFile, ElementTree.ParseError) as e:
             raise SliceError(f"не удалось проверить поддержки и выход за стол в 3MF: {e}", code=1) from None
         info = dict(metadata)
@@ -220,6 +346,7 @@ def summarize(workdir: Path, filament: dict, price_per_kg: float | None, process
     return {"ok": return_code == 0 and not outside,
             "message": "деталь вне стола" if outside else res.get("error_string", ""),
             "plates": plates,
+            "studio_version": studio_version,
             "total_time_s": sum(p["time_s"] for p in plates), "total_grams": total_g,
             "cost": round(total_g * price_per_kg / 1000, 1) if price_per_kg else None,
             "infill": res.get("sparse_infill_density"), "wall_loops": res.get("wall_loops"),
@@ -237,6 +364,10 @@ def text_report(s: dict, filament_name: str) -> str:
     head = (f"нарезано: {filament_name}, слой {s['layer_height']} мм, стенок {s['wall_loops']}, "
             f"заполнение {s['infill']} %") if s["ok"] else f"ОШИБКА слайсера: {s['message']}"
     lines = [head]
+    profile = s.get("process_profile", {})
+    if profile.get("studio_version"):
+        lines.append(f"  Bambu Studio {profile['studio_version']}")
+    lines.extend(f"  предупреждение: {issue['message']}" for issue in profile.get("issues", []))
     for p in s["plates"]:
         flags = []
         if p["support_used"]:
@@ -255,7 +386,10 @@ def text_report(s: dict, filament_name: str) -> str:
 
 def slice_files(stls: list[Path], printer: str, process: str, filament: str, bed: str,
                 infill: str | None = None, sets: list[str] | None = None, orient: bool = False,
-                keep: Path | None = None, price_per_kg: float | None = None) -> dict:
+                keep: Path | None = None, price_per_kg: float | None = None,
+                line_types: bool = False, *, physical_nozzle_mm: float | None = None,
+                physical_plate: str | None = None, ams: str = "unknown",
+                loaded_filament: str | None = None) -> dict:
     """Нарезать STL и вернуть сводку (словарь); при ошибке — SliceError."""
     exe = find_slicer()
     if not exe:
@@ -263,14 +397,20 @@ def slice_files(stls: list[Path], printer: str, process: str, filament: str, bed
     missing = [str(p) for p in stls if not p.is_file()]
     if missing:
         raise SliceError(f"нет файлов: {', '.join(missing)}")
+    if physical_nozzle_mm is not None and _nozzle_size(physical_nozzle_mm) is None:
+        raise SliceError("диаметр установленного сопла должен быть положительным")
+    if ams not in AMS_CHOICES:
+        raise SliceError("значение AMS должно быть unknown, none, lite или hub")
     roots = preset_roots()
+    base_process = load_preset("process", process, roots)
     presets = {"machine": load_preset("machine", printer, roots),
-               "process": apply_overrides(load_preset("process", process, roots), infill, sets or []),
+               "process": apply_overrides(base_process, infill, sets or []),
                "filament": load_preset("filament", filament, roots)}
+    physical = {"nozzle_mm": _nozzle_size(physical_nozzle_mm), "plate": physical_plate,
+                "ams": ams, "filament": loaded_filament}
     workdir = Path(tempfile.mkdtemp(prefix="slice_check_"))
     try:
-        for kind in KINDS:
-            (workdir / f"{kind}.json").write_text(json.dumps(presets[kind], ensure_ascii=False), encoding="utf-8")
+        preset_hashes = write_presets(workdir, presets)
         cmd = [str(exe), "--arrange", "1", "--curr-bed-type", bed,
                "--load-settings", f"{workdir / 'machine.json'};{workdir / 'process.json'}",
                "--load-filaments", str(workdir / "filament.json"),
@@ -293,11 +433,13 @@ def slice_files(stls: list[Path], printer: str, process: str, filament: str, bed
         except SliceError as e:
             code_note = f"\nКод процесса Bambu Studio: {run.returncode}" if run.returncode else ""
             raise SliceError(f"{e}{code_note}\n{tail}".rstrip(), e.code) from None
+        if line_types and s["ok"]:
+            s["line_types"] = _line_type_counts(workdir / SLICED_3MF)
+        names = {"machine": printer, "process": process, "filament": filament}
+        s["process_profile"] = build_process_profile(s, names, presets, preset_hashes, base_process,
+                                                     bed=bed, orient=orient, physical=physical)
         if keep and s["ok"]:
-            keep.mkdir(parents=True, exist_ok=True)
-            for f in [workdir / SLICED_3MF, *workdir.glob("plate_*.gcode")]:
-                if f.is_file():
-                    shutil.copy2(f, keep / f.name)
+            keep_slice(workdir, keep, s["process_profile"])
             s["kept"] = str(keep)
         return s
     finally:
@@ -311,25 +453,49 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--process", default=os.environ.get("BAMBU_PROCESS", DEFAULT_PROCESS))
     ap.add_argument("--filament", default=os.environ.get("BAMBU_FILAMENT", DEFAULT_FILAMENT))
     ap.add_argument("--bed", default=os.environ.get("BAMBU_BED", DEFAULT_BED), help="тип стола")
+    ap.add_argument("--physical-nozzle-mm", type=_physical_nozzle_arg, help="фактический диаметр сопла в мм")
+    ap.add_argument("--physical-plate", help="тип пластины, установленной на принтере")
+    ap.add_argument("--ams", choices=AMS_CHOICES, default="unknown", help="фактически подключённый AMS")
+    ap.add_argument("--loaded-filament", help="фактически загруженный пластик")
     ap.add_argument("--infill", help="заполнение, например 15%% (по умолчанию — как в пресете печати)")
     ap.add_argument("--set", action="append", default=[], metavar="КЛЮЧ=ЗНАЧЕНИЕ",
                     help="заменить параметр пресета печати, например wall_loops=3 (можно несколько)")
     ap.add_argument("--orient", action="store_true", help="разрешить слайсеру повернуть деталь")
     ap.add_argument("--price", type=float, default=float(os.environ.get("FILAMENT_PRICE", 0) or 0) or None,
                     help="цена пластика, ₽/кг — для оценки стоимости")
-    ap.add_argument("--keep", type=Path, help="сохранить сюда нарезанный .gcode.3mf и G-code")
+    ap.add_argument("--keep", type=Path, help="сохранить сюда нарезанный .gcode.3mf, G-code и паспорт")
     ap.add_argument("--json", action="store_true", help="вывести JSON")
+    ap.add_argument("--line-types", action="store_true", help="сводка Line Type из G-code в JSON")
     args = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")  # консоль Windows по умолчанию cp1251
     try:
         s = slice_files(args.stl, args.printer, args.process, args.filament, args.bed, args.infill,
-                        args.set, args.orient, args.keep, args.price)
+                        args.set, args.orient, args.keep, args.price, args.line_types,
+                        physical_nozzle_mm=args.physical_nozzle_mm, physical_plate=args.physical_plate,
+                        ams=args.ams, loaded_filament=args.loaded_filament)
     except SliceError as e:
         print(f"ошибка: {e}", file=sys.stderr)
         return e.code
-    print(json.dumps(s, ensure_ascii=False, indent=2) if args.json else text_report(s, args.filament))
+    if args.json:
+        # -I keeps the project directory off sys.path. Load only our own helper.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        try:
+            from efficiency import evidence_fields, compact_json, sha256
+        finally:
+            sys.path.pop(0)
+        input_hashes = [sha256(path) for path in args.stl]
+        combined = input_hashes[0] if len(input_hashes) == 1 else hashlib.sha256(
+            compact_json(input_hashes).encode("utf-8")).hexdigest()
+        s.update(evidence_fields(
+            "PROVEN" if s["ok"] else "HEURISTIC", Path(__file__), combined,
+            ["Physical printability has not been verified."],
+            printer=args.printer, process=args.process, filament=args.filament,
+        ))
+        print(json.dumps(s, ensure_ascii=False, indent=2))
+    else:
+        print(text_report(s, args.filament))
     return 0 if s["ok"] else 1
 
 
