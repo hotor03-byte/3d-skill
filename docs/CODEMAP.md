@@ -17,14 +17,16 @@
 | check_fit.py | 298 |
 | compare_ref.py | 686 |
 | detail_sheet.py | 87 |
-| efficiency.py | 336 |
-| format_preflight.py | 352 |
+| efficiency.py | 341 |
+| format_preflight.py | 391 |
+| gcode_lens.py | 403 |
 | head_graft.py | 141 |
 | image_to_mesh.py | 244 |
 | mesh_graft.py | 122 |
 | plate_layout.py | 350 |
+| print_experiment.py | 286 |
 | ref_zoom.py | 223 |
-| reference_coverage.py | 160 |
+| reference_coverage.py | 226 |
 | render_ref.py | 273 |
 | sand3d_examples.py | 147 |
 | sdf_kit.py | 509 |
@@ -366,6 +368,12 @@ uv run --offline --no-project --python 3.13 --with-requirements 3d-print-bambu/s
 - `3d-print-bambu/scripts/slice_check.py --keep <папка>` и `print_settings.py slice/thin-wall` - `process_profile.json` с профилем, версией Studio, хэшами и отдельно указанным физическим оборудованием.
 - `3d-print-bambu/scripts/reference_coverage.py <coverage.json> --out <папка>` - разметка ракурсов на PNG и список деталей без открытого вида.
 - [Проверка выбора раздела](skill-routing.md) - 12 вымышленных запросов и локальная оценка ответов Codex и Kimi Code.
+
+## Диагностика G-code и физические замеры
+
+- `3d-print-bambu/scripts/gcode_lens.py` - анализ готового G-code до конца файла по закреплённому профилю предпросмотра Bambu Studio. Режимы движения, температурные команды, роли и частичный статус.
+- `3d-print-bambu/scripts/print_experiment.py` - план и запись физического замера, связанные с моделью, G-code и паспортом нарезки по SHA-256. Отчёт учитывает допуск и неопределённость.
+- [Сводная проверка выпуска](release-evidence.md) объединяет тесты репозитория, выпуск Codex и сквозные проверки обеих установок.
 
 ## Диагностика и аудит
 

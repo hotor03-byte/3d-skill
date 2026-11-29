@@ -95,10 +95,20 @@
       "role": "base-only",
       "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
       "content_sha256": {
-        "claude": "2b6e26f9290ec1ff4b1a3eeef996e2e2e656c6e706773e8aa1e94cef40e4c866",
-        "kimi": "2b6e26f9290ec1ff4b1a3eeef996e2e2e656c6e706773e8aa1e94cef40e4c866",
+        "claude": "e57c00e1155929c00231d783c2949afa92956e33bda40cac0e1607c667f7b346",
+        "kimi": "e57c00e1155929c00231d783c2949afa92956e33bda40cac0e1607c667f7b346",
         "codex": null,
-        "source": "2b6e26f9290ec1ff4b1a3eeef996e2e2e656c6e706773e8aa1e94cef40e4c866"
+        "source": "e57c00e1155929c00231d783c2949afa92956e33bda40cac0e1607c667f7b346"
+      }
+    },
+    "reference/gcode-lens.md": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "31205abb3b443ebc99fa3577f342ced67ce743c6aeac1eade764ad31d909cf3f",
+        "kimi": "31205abb3b443ebc99fa3577f342ced67ce743c6aeac1eade764ad31d909cf3f",
+        "codex": null,
+        "source": "31205abb3b443ebc99fa3577f342ced67ce743c6aeac1eade764ad31d909cf3f"
       }
     },
     "reference/miniatures-a1-02-pla.md": {
@@ -131,14 +141,24 @@
         "source": "54c8d7a2d4d666aacafa5fe3afcb1c96be2d12c9bc275188b48dc14475dfd158"
       }
     },
+    "reference/print-experiment.md": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "50b8a23bdca0676f510ae12acd47231d60029ab5d3c59e97fc2b28e15b9b0392",
+        "kimi": "50b8a23bdca0676f510ae12acd47231d60029ab5d3c59e97fc2b28e15b9b0392",
+        "codex": null,
+        "source": "50b8a23bdca0676f510ae12acd47231d60029ab5d3c59e97fc2b28e15b9b0392"
+      }
+    },
     "reference/reference-coverage.md": {
       "role": "base-only",
       "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
       "content_sha256": {
-        "claude": "0ffb0d707b9f713fed1020b613841a3336b44b6b3528db606a34d7a5a0383c25",
-        "kimi": "0ffb0d707b9f713fed1020b613841a3336b44b6b3528db606a34d7a5a0383c25",
+        "claude": "c49de7b795b91d6227a9249c9032d9478a682b75466dab5dd6b1cf29dc041c0a",
+        "kimi": "c49de7b795b91d6227a9249c9032d9478a682b75466dab5dd6b1cf29dc041c0a",
         "codex": null,
-        "source": "0ffb0d707b9f713fed1020b613841a3336b44b6b3528db606a34d7a5a0383c25"
+        "source": "c49de7b795b91d6227a9249c9032d9478a682b75466dab5dd6b1cf29dc041c0a"
       }
     },
     "reference/session-learning.md": {
@@ -375,10 +395,20 @@
       "role": "base-only",
       "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
       "content_sha256": {
-        "claude": "6e54ddf22fafa1b4e9822a19ed151bb7466c8ea94d8fcf72a1377d8fb0de97fd",
-        "kimi": "6e54ddf22fafa1b4e9822a19ed151bb7466c8ea94d8fcf72a1377d8fb0de97fd",
+        "claude": "4dbbeff4be9bb4f85aa08ee524d7b07f90b12f5b3daeffd370f1c24174c3b8be",
+        "kimi": "4dbbeff4be9bb4f85aa08ee524d7b07f90b12f5b3daeffd370f1c24174c3b8be",
         "codex": null,
-        "source": "6e54ddf22fafa1b4e9822a19ed151bb7466c8ea94d8fcf72a1377d8fb0de97fd"
+        "source": "4dbbeff4be9bb4f85aa08ee524d7b07f90b12f5b3daeffd370f1c24174c3b8be"
+      }
+    },
+    "scripts/gcode_lens.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "70885676a4510876a4eb7f78272ef3131ec3368d7476ad6d63fc413a3c12b077",
+        "kimi": "70885676a4510876a4eb7f78272ef3131ec3368d7476ad6d63fc413a3c12b077",
+        "codex": null,
+        "source": "70885676a4510876a4eb7f78272ef3131ec3368d7476ad6d63fc413a3c12b077"
       }
     },
     "scripts/geo_report.py": {
@@ -439,6 +469,16 @@
         "kimi": null,
         "codex": "157a9b117db9850b3ed38f09e976c7f3d1526c3e23306525d550b5773cce3b2c",
         "source": null
+      }
+    },
+    "scripts/print_experiment.py": {
+      "role": "base-only",
+      "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
+      "content_sha256": {
+        "claude": "fdd40407151d17155181b11484402187769360dda395d530ac595697f9febcb0",
+        "kimi": "fdd40407151d17155181b11484402187769360dda395d530ac595697f9febcb0",
+        "codex": null,
+        "source": "fdd40407151d17155181b11484402187769360dda395d530ac595697f9febcb0"
       }
     },
     "scripts/print_keys.json": {
@@ -512,10 +552,10 @@
       "role": "base-only",
       "reason": "Общий BASE. Codex читает этот файл по внешнему пути.",
       "content_sha256": {
-        "claude": "aada6c65ea6ee309660a9cb77456c53cbafc79b7775de4279b9e08aa077be471",
-        "kimi": "aada6c65ea6ee309660a9cb77456c53cbafc79b7775de4279b9e08aa077be471",
+        "claude": "1d613cacda7e387ba6910fab2e6d768c77a88e646deaf511416020c470017014",
+        "kimi": "1d613cacda7e387ba6910fab2e6d768c77a88e646deaf511416020c470017014",
         "codex": null,
-        "source": "aada6c65ea6ee309660a9cb77456c53cbafc79b7775de4279b9e08aa077be471"
+        "source": "1d613cacda7e387ba6910fab2e6d768c77a88e646deaf511416020c470017014"
       }
     },
     "scripts/render_ref.py": {
@@ -772,20 +812,20 @@
       "role": "adapted",
       "reason": "Инструкции учитывают разные пути, доступные инструменты и правила запуска агентов.",
       "content_sha256": {
-        "claude": "e681d0d4dc32f86d14db0b29c41738e3537cdac896613ecf2e8c08b10227586d",
-        "kimi": "e681d0d4dc32f86d14db0b29c41738e3537cdac896613ecf2e8c08b10227586d",
-        "codex": "d59ae5a0b79951adea88e3e947e935645d06470e9ba071882e249e06ccba7fe8",
-        "source": "e681d0d4dc32f86d14db0b29c41738e3537cdac896613ecf2e8c08b10227586d"
+        "claude": "ac3204813d1a2f6fccc766a16ae979d0743ecb78cd87eb4945cab58008f8c05e",
+        "kimi": "ac3204813d1a2f6fccc766a16ae979d0743ecb78cd87eb4945cab58008f8c05e",
+        "codex": "fc397b1d6749890bc584cf13e2d3c75fa202a5fc2fa4c398d139de3c2f0ead00",
+        "source": "ac3204813d1a2f6fccc766a16ae979d0743ecb78cd87eb4945cab58008f8c05e"
       }
     },
     "task-packs/print.md": {
       "role": "adapted",
       "reason": "Инструкции учитывают разные пути, доступные инструменты и правила запуска агентов.",
       "content_sha256": {
-        "claude": "cf57bc593be67dffe0a320a3606651e67964ac455bb356faba203bec267e5f2a",
-        "kimi": "cf57bc593be67dffe0a320a3606651e67964ac455bb356faba203bec267e5f2a",
-        "codex": "8af19d0d7099b7dae291a7d03f63df42291aab45fd214f4329f523cdfcfb3890",
-        "source": "cf57bc593be67dffe0a320a3606651e67964ac455bb356faba203bec267e5f2a"
+        "claude": "b5be014e61174eb7a5a4907ff6f49e3e95076a25e272d407f9dc28108c6343cc",
+        "kimi": "b5be014e61174eb7a5a4907ff6f49e3e95076a25e272d407f9dc28108c6343cc",
+        "codex": "adb97c077ae149c384d6181cc8f93b631d819aa76dcfb56556fb528f30f9c67a",
+        "source": "b5be014e61174eb7a5a4907ff6f49e3e95076a25e272d407f9dc28108c6343cc"
       }
     },
     "task-packs/reference.md": {

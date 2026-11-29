@@ -75,3 +75,75 @@ def test_bad_coordinates_fail_before_any_output(tmp_path):
     with pytest.raises(ValueError, match="face"):
         reference_coverage.build_report(path, output)
     assert not output.exists()
+
+def test_external_image_requires_explicit_reference_root(tmp_path):
+    folder = tmp_path / "refs"
+    folder.mkdir()
+    path = manifest(folder)
+    Image.new("RGB", (100, 80), "white").save(tmp_path / "elsewhere.png")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["views"][0]["image"] = "../elsewhere.png"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    output = tmp_path / "out"
+    with pytest.raises(ValueError, match="папк"):
+        reference_coverage.build_report(path, output)
+    assert not output.exists()
+    report = reference_coverage.build_report(path, output, reference_root=tmp_path)
+    assert report["inputs"][0]["sha256"]
+
+
+def test_reference_output_is_immutable_and_report_carries_evidence(tmp_path):
+    path = manifest(tmp_path)
+    output = tmp_path / "notes"
+    report = reference_coverage.build_report(path, output)
+    existing = (output / "reference-coverage.json").read_bytes()
+    with pytest.raises(ValueError, match="существует"):
+        reference_coverage.build_report(path, output)
+    assert (output / "reference-coverage.json").read_bytes() == existing
+    assert len(report["input_sha256"]) == 64
+    assert report["uncertainty"]["not_checked"]
+    assert report["physical_verification"] == "pending"
+
+
+def test_photo_budgets_are_checked_before_rendering(tmp_path, monkeypatch):
+    path = manifest(tmp_path)
+    output = tmp_path / "notes"
+    with monkeypatch.context() as patched:
+        patched.setattr(reference_coverage, "MAX_IMAGE_BYTES", 8)
+        with pytest.raises(ValueError, match="лимит.*файл"):
+            reference_coverage.build_report(path, output)
+    monkeypatch.setattr(reference_coverage, "MAX_IMAGE_PIXELS", 500)
+    with pytest.raises(ValueError, match="пиксел"):
+        reference_coverage.build_report(path, output)
+    assert not output.exists()
+
+
+def test_reference_link_is_rejected_even_when_it_targets_local_photo(tmp_path):
+    import os
+    import subprocess
+
+    path = manifest(tmp_path)
+    if os.name == "nt":
+        original = tmp_path / "original"
+        original.mkdir()
+        (tmp_path / "Спереди.png").rename(original / "Спереди.png")
+        alias = tmp_path / "junction"
+        command = subprocess.run(["cmd", "/c", "mklink", "/J", str(alias), str(original)],
+                                 capture_output=True, check=False)
+        if command.returncode:
+            pytest.skip("Не удалось создать тестовую точку перенаправления")
+        reference = alias / "Спереди.png"
+    else:
+        alias = tmp_path / "alias.png"
+        alias.symlink_to(tmp_path / "Спереди.png")
+        reference = alias
+
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["views"][0]["image"] = reference.relative_to(tmp_path).as_posix()
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with pytest.raises(ValueError, match="ссылк|перенаправлен"):
+            reference_coverage.build_report(path, tmp_path / "notes")
+    finally:
+        if os.name == "nt":
+            alias.rmdir()

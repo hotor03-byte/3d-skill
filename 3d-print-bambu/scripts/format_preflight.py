@@ -11,7 +11,7 @@ from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree as ET
 import zipfile
 
-from efficiency import SCHEMA
+from efficiency import SCHEMA, evidence_fields, sha256
 
 MIB = 1024 ** 2
 MAX_FILE_BYTES = 256 * MIB
@@ -300,17 +300,32 @@ def inspect_model(path: Path, *, stl_unit: str | None = None, max_bytes: int = M
     kind = path.suffix.lower().removeprefix(".")
     if kind == "stp":
         kind = "step"
+    input_hash = None
+    uncertainty = {
+        "observed": [],
+        "assumed": [],
+        "not_checked": ["полное соответствие формату", "физическая печать"],
+        "next_check": ["проверить размеры и геометрию после импорта"],
+    }
     summary = {"schema": "3d-format-preflight/v1", "format": kind, "inspection": "partial",
-               "physical_verification": "pending", "issues": []}
+               "physical_verification": "pending", "issues": [], "uncertainty": uncertainty}
+    common_summary_fields = set(summary)
     report = {"schema": SCHEMA, "tool": "format_preflight", "summary": summary,
               "status": "ok", "artifacts": [], "metrics": {}, "log": None}
     try:
         if kind not in MESH_FORMATS and kind != "step":
             raise Blocked("unsupported_format", "Поддерживаются STL, GLB, glTF, 3MF и STEP")
-        size = path.stat().st_size
+        before = path.stat()
+        size = before.st_size
+        uncertainty["observed"].append("file_size")
+        report["metrics"]["bytes"] = size
         if not path.is_file() or not 0 < size <= max_bytes:
             raise Blocked("file_budget", "Пустой файл или превышен лимит размера")
-        report["metrics"]["bytes"] = size
+        try:
+            input_hash = sha256(path, max_bytes=max_bytes)
+        except ValueError as error:
+            raise Blocked("file_budget", str(error)) from None
+        uncertainty["observed"].append("input_hash")
         if kind == "stl":
             _stl(path, summary, stl_unit, max_bytes, max_triangles)
         elif kind in ("glb", "gltf"):
@@ -326,6 +341,30 @@ def inspect_model(path: Path, *, stl_unit: str | None = None, max_bytes: int = M
         report["status"] = "blocked"
         summary["issues"].append({"code": "unreadable_file", "severity": "error",
                                   "message": "Не удалось прочитать файл как модель указанного формата"})
+    if input_hash is not None:
+        try:
+            after = path.stat()
+        except OSError:
+            after = None
+        if after is None or any(getattr(before, name) != getattr(after, name)
+                                for name in ("st_size", "st_mtime_ns", "st_ino")):
+            input_hash = None
+            uncertainty["observed"].remove("input_hash")
+            for field in summary.keys() - common_summary_fields:
+                del summary[field]
+            report["status"] = "blocked"
+            summary["issues"] = [{"code": "input_changed", "severity": "error",
+                                  "message": "Модель изменилась во время проверки"}]
+        elif report["status"] == "ok":
+            uncertainty["observed"].append("format_metadata")
+            source = summary.get("unit", {}).get("source")
+            if source in ("unknown", "mixed"):
+                uncertainty["next_check"].insert(0, "уточнить единицы модели по исходным данным")
+            elif source == "confirmed":
+                uncertainty["assumed"].append("единицы STL указаны оператором")
+    if report["status"] == "blocked":
+        uncertainty["next_check"] = ["устранить причину остановки до импорта"]
+    report.update(evidence_fields("PROVEN", Path(__file__), input_hash))
     return report
 
 

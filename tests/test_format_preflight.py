@@ -147,3 +147,38 @@ def test_stl_import_uses_explicit_budgets_instead_of_fit_defaults(tmp_path, monk
     result = fp.inspect_model(source, max_triangles=11)
     assert result["status"] == "blocked"
     assert "11" in result["summary"]["issues"][0]["message"]
+
+def test_preflight_records_evidence_even_if_input_is_rejected(tmp_path):
+    import hashlib
+
+    source = tmp_path / "invalid.stl"
+    source.write_bytes(b"not an STL")
+    report = fp.inspect_model(source)
+    assert report["status"] == "blocked"
+    assert report["input_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+    assert report["evidence_level"] == "PROVEN"
+    assert report["tool_version"].startswith("sha256:")
+    assert report["physical_verification"] == "pending"
+    assert report["summary"]["uncertainty"]["not_checked"]
+
+    oversized = fp.inspect_model(source, max_bytes=1)
+    assert oversized["input_sha256"] is None
+    assert oversized["summary"]["uncertainty"]["observed"] == ["file_size"]
+
+
+def test_preflight_does_not_attest_changed_rejected_file(tmp_path, monkeypatch):
+    import os
+
+    source = write_stl(tmp_path / "changing.stl", box_triangles(2, 3, 4))
+    replacement = tmp_path / "other.stl"
+    replacement.write_bytes(b"incomplete file")
+
+    def replace_during_inspection(path, *args):
+        os.replace(replacement, path)
+        raise fp.Blocked("stl_read", "Invalid STL after replacement")
+
+    monkeypatch.setattr(fp, "_stl", replace_during_inspection)
+    result = fp.inspect_model(source)
+    assert result["status"] == "blocked"
+    assert result["input_sha256"] is None
+    assert result["summary"]["issues"][0]["code"] == "input_changed"

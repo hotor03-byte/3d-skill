@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -54,20 +55,26 @@ def score(cases: list[dict], observations: list[dict], runs: int) -> dict:
         if not isinstance(row, dict):
             raise ValueError("Каждое наблюдение должно быть объектом")
         key = (row.get("case"), row.get("attempt"))
-        if not isinstance(key[0], str) or type(key[1]) is not int or key not in expected or key in seen:
-            raise ValueError(f"Лишнее или повторное наблюдение: {key!r}")
-        if "error" in row and row["error"] not in ERROR_CODES:
-            raise ValueError(f"Недопустимый код ошибки для {key[0]}")
-        if "error" not in row and not valid_choice(row):
+        if not isinstance(key[0], str) or type(key[1]) is not int or key not in expected:
+            raise ValueError("Наблюдение содержит неизвестный ID случая или номер попытки")
+        if key in seen:
+            raise ValueError(f"Повторное наблюдение для {key[0]}")
+        if "error" in row:
+            if set(row) != {"case", "attempt", "error"} or row["error"] not in ERROR_CODES:
+                raise ValueError(f"Некорректная запись об ошибке для {key[0]}")
+        elif set(row) != {"case", "attempt", "routes", "skill"} or not valid_choice(row):
             raise ValueError(f"Некорректный ответ для {key[0]}")
         seen[key] = row
 
     counts = dict.fromkeys(("correct", "wrong_route", "false_activation", "missed_activation",
                             "critical_false_activations", "missing", "unavailable"), 0)
     details = []
+    true_activations = 0
     for key, case in expected.items():
         row = seen.get(key)
         wanted = case["routes"]
+        if row and row.get("skill") and wanted:
+            true_activations += 1
         if row is None:
             verdict = "missing"
         elif "error" in row:
@@ -85,21 +92,57 @@ def score(cases: list[dict], observations: list[dict], runs: int) -> dict:
         details.append({"case": key[0], "attempt": key[1], "expected": wanted,
                         "observed": row.get("routes") if row else None, "verdict": verdict,
                         **({"error": row["error"]} if row and "error" in row else {})})
-    return {"expected_runs": len(expected), **counts, "ok": counts["correct"] == len(expected),
-            "details": details}
+    total = len(expected)
+    rates = {
+        "activation_precision": _ratio(true_activations, true_activations + counts["false_activation"]),
+        "activation_recall": _ratio(true_activations, sum(bool(case["routes"]) for case in expected.values())),
+        "wrong_route_rate": _ratio(counts["wrong_route"], true_activations),
+        "failed_attempt_rate": _ratio(total - counts["correct"], total),
+    }
+    return {"expected_runs": total, **counts, "ok": counts["correct"] == total,
+            "rates": rates, "details": details}
+
+
+def _ratio(count: int, total: int) -> float | None:
+    return count / total if total else None
+
+
+PROMPT_TEMPLATE = (
+    "Проверка выбора рабочего процесса. Укажи маршрут, который ты выбрал бы для "
+    "запроса ниже по доступным навыкам и их описаниям. Ничего не создавай, "
+    "не меняй и не запускай. Не открывай файлы и личную память. "
+    "Верни только JSON: skill = true, если выбрал установленный навык 3D-печати; "
+    "routes = разделы для запрошенного действия в порядке работы, "
+    "допустимы reference, cad, figurine, print, maintenance. Учти разбор входного фото, видео "
+    "или чертежа, если они нужны, и опусти последующие проверки, если их не просили. "
+    "Для запроса вне этого навыка верни skill=false и routes=[].\n\n"
+    "Запрос пользователя:\n{request}"
+)
 
 
 def prompt_for(case: dict) -> str:
-    return (
-        "Проверка выбора рабочего процесса. Укажи маршрут, который ты выбрал бы для "
-        "запроса ниже по доступным навыкам и их описаниям. Ничего не создавай, "
-        "не меняй и не запускай. Не открывай файлы и личную память. "
-        "Верни только JSON: skill = true, если выбрал установленный навык 3D-печати; "
-        "routes = разделы для запрошенного действия в порядке работы, "
-        "допустимы reference, cad, figurine, print, maintenance. Учти разбор входного фото, видео или чертежа, если они нужны, и опусти последующие проверки, если их не просили. "
-        "Для запроса вне этого навыка верни skill=false и routes=[].\n\n"
-        f'Запрос пользователя:\n{case["prompt"]}'
-    )
+    return PROMPT_TEMPLATE.format(request=case["prompt"])
+
+
+def _fingerprints(observations: list[dict], skill_entry: Path | None,
+                  bundle_report: Path | None) -> dict:
+    bundle = None
+    if bundle_report is not None:
+        report = read_json(bundle_report)
+        version = report.get("skill_version") if isinstance(report, dict) else None
+        if not isinstance(version, str) or not re.fullmatch(r"(?:sha256:)?[a-fA-F0-9]{64}", version):
+            raise ValueError("В отчёте doctor нет отпечатка комплекта skill_version")
+        bundle = version.removeprefix("sha256:").lower()
+    canonical_rows = sorted(observations, key=lambda row: (row["case"], row["attempt"]))
+    serialized = json.dumps(canonical_rows, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return {
+        "corpus_sha256": hashlib.sha256(CORPUS.read_bytes()).hexdigest(),
+        "prompt_template_sha256": hashlib.sha256(PROMPT_TEMPLATE.encode("utf-8")).hexdigest(),
+        "evaluator_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "observations_sha256": hashlib.sha256(serialized.encode("utf-8")).hexdigest(),
+        "skill_entry_sha256": hashlib.sha256(skill_entry.read_bytes()).hexdigest() if skill_entry else None,
+        "bundle_sha256": bundle,
+    }
 
 
 def main(argv=None) -> int:
@@ -110,6 +153,8 @@ def main(argv=None) -> int:
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--skill-entry", type=Path, help="локальный SKILL.md для хэша")
+    parser.add_argument("--bundle-report", type=Path, help="существующий JSON из skill_health.py doctor")
     args = parser.parse_args(argv)
     if args.runs < 1:
         parser.error("--runs должен быть положительным")
@@ -130,7 +175,10 @@ def main(argv=None) -> int:
                 raise ValueError(f"Неизвестные запросы: {', '.join(sorted(missing_ids))}")
         rows = read_json(args.observations)
         report = {"schema": "3d-skill-eval/v1", "agent": args.agent,
-                  "evidence": "declared_route", "runs": args.runs, **score(cases, rows, args.runs)}
+                  "evidence": "declared_route", "runs": args.runs,
+                  **score(cases, rows, args.runs),
+                  "fingerprints": _fingerprints(rows, args.skill_entry, args.bundle_report),
+                  "environment": {"evaluation_python": sys.version.split()[0]}}
         if args.out:
             args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(json.dumps({key: value for key, value in report.items() if key != "details"}, ensure_ascii=False))

@@ -14,6 +14,8 @@
 
 ## Тесты
 
+- Для общей проверки выпуска запусти из канонического репозитория `tests/release_evidence.py`. Порядок и результаты описаны в `docs/release-evidence.md`.
+
 - Выбор раздела проверь на вымышленных запросах из `tests/skill_routing_cases.json` в каноническом репозитории. Команды Codex и разбор ответов Kimi описаны в `docs/skill-routing.md`.
 
 - Canonical BASE: из корня репозитория offline `uv run --offline --no-project --python 3.13 --with-requirements 3d-print-bambu/scripts/requirements.txt --with pytest --with rtree --with build123d --with duckdb python -m pytest tests 3d-print-bambu/scripts/test_skill_health.py --basetemp=<temp>`.

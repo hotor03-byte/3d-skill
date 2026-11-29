@@ -61,10 +61,15 @@ def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8-sig")
 
 
-def sha256(path: Path) -> str:
+def sha256(path: Path, *, max_bytes: int | None = None) -> str:
     digest = hashlib.sha256()
+    total = 0
+    chunk_size = 1024 * 1024
     with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
+        while block := handle.read(chunk_size if max_bytes is None else min(chunk_size, max_bytes - total + 1)):
+            total += len(block)
+            if max_bytes is not None and total > max_bytes:
+                raise ValueError("Файл превысил лимит размера при чтении")
             digest.update(block)
     return digest.hexdigest()
 
